@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>空调协议测试 · 本地预览</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;min-height:100vh;background:#0f172a;color:#e2e8f0;
+       font-family:-apple-system,"PingFang SC",sans-serif;
+       display:flex;align-items:center;justify-content:center;padding:20px}
+  .card{width:100%;max-width:440px;background:#1e293b;border-radius:20px;
+        padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.45)}
+  h1{margin:0 0 2px;font-size:19px}
+  .sub{font-size:12px;color:#94a3b8;margin-bottom:16px}
+  .banner{font-size:11px;color:#fbbf24;background:#422006;border-radius:8px;
+          padding:6px 10px;margin-bottom:14px}
+  label{font-size:12px;color:#94a3b8}
+  select{width:100%;margin:6px 0 16px;padding:12px;border-radius:12px;border:0;
+         background:#0f172a;color:#e2e8f0;font-size:15px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  button{border:0;border-radius:13px;padding:16px 8px;font-size:15px;
+         font-weight:600;color:#0f172a;background:#e2e8f0;cursor:pointer}
+  button:active{transform:scale(.96);background:#cbd5e1}
+  button.power{grid-column:1 / -1;background:#ef4444;color:#fff;font-size:17px}
+  button.sweep{grid-column:1 / -1;background:#334155;color:#e2e8f0}
+  .info{margin-top:14px;padding:12px;border-radius:12px;background:#0f172a;
+        font-size:13px;line-height:1.7;color:#cbd5e1}
+  .info b{color:#f8fafc}
+  .chk{display:flex;align-items:center;gap:9px;font-size:13px;color:#cbd5e1;
+       margin:0 0 14px;cursor:pointer;user-select:none}
+  .chk input{width:18px;height:18px;accent-color:#ef4444;margin:0}
+  .meta{font-size:11px;color:#64748b;margin:0 0 6px}
+  .log{margin-top:12px;height:150px;overflow:auto;background:#0b1220;
+       border-radius:10px;padding:10px;font-family:ui-monospace,Menlo,monospace;
+       font-size:11px;line-height:1.6;color:#94a3b8;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>空调协议测试</h1>
+  <div class="sub">逐个协议发射，观察空调是否响应</div>
+  <div class="banner">本地预览：按钮只更新界面，不会真的发射红外</div>
+
+  <label>空调协议 / 品牌</label>
+  <select id="p">
+    <option value="TCL112AC">TCL112AC（已确认有反应）</option>
+    <option value="COOLIX">COOLIX（美的/格力等通用）</option>
+    <option value="GREE">GREE 格力</option>
+    <option value="MIDEA">MIDEA 美的</option>
+    <option value="HAIER_AC">HAIER 海尔</option>
+    <option value="HAIER_AC_YRW02">HAIER 海尔 YRW02</option>
+    <option value="DAIKIN">DAIKIN 大金</option>
+    <option value="MITSUBISHI_AC">MITSUBISHI 三菱</option>
+    <option value="PANASONIC_AC">PANASONIC 松下</option>
+    <option value="HITACHI_AC">HITACHI 日立</option>
+    <option value="SAMSUNG_AC">SAMSUNG 三星</option>
+    <option value="LG">LG</option>
+    <option value="FUJITSU_AC">FUJITSU 富士通</option>
+    <option value="SHARP_AC">SHARP 夏普</option>
+    <option value="TOSHIBA_AC">TOSHIBA 东芝</option>
+    <option value="ELECTRA_AC">ELECTRA</option>
+    <option value="WHIRLPOOL_AC">WHIRLPOOL 惠而浦</option>
+    <option value="KELVINATOR">KELVINATOR</option>
+    <option value="CARRIER_AC">CARRIER 开利</option>
+    <option value="DELONGHI_AC">DELONGHI 德龙</option>
+  </select>
+
+  <label class="chk"><input type="checkbox" id="hb" checked onchange="setHb()">心跳灯（板载 LED 每 500ms 闪一次）</label>
+  <label class="chk"><input type="checkbox" id="rp">连发 3 次（提高接收成功率）</label>
+
+  <div class="grid">
+    <button class="power" onclick="act('power')">电源 开 / 关</button>
+    <button onclick="act('temp_up')">温度 +</button>
+    <button onclick="act('temp_down')">温度 −</button>
+    <button onclick="act('cool')">制冷</button>
+    <button onclick="act('heat')">制热</button>
+    <button onclick="act('dry')">除湿</button>
+    <button onclick="act('fan')">送风</button>
+    <button class="sweep" id="sw" onclick="sweep()">全部协议试一遍</button>
+  </div>
+
+  <div class="info" id="info">状态：等待操作</div>
+  <div class="meta" id="meta">设备信息加载中…</div>
+  <div class="log" id="log"></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let running=false;
+
+// 本地预览时用模拟接口代替 ESP32
+(function mock(){
+  const logs=['[0s] 本地预览模式'];
+  if(location.protocol!=='file:') return;
+  const st={ok:true,protocol:'TCL112AC',power:false,degrees:24,mode:'cool'};
+  let hbOn=true;
+  const t0=Date.now();
+  window.fetch=async function(url){
+    const u=new URL(url,location.href);
+    if(u.pathname.indexOf('/api/log')===0){
+      return {json:async()=>({uptime:Math.floor((Date.now()-t0)/1000),
+        ip:'本地预览',heartbeat:hbOn,lines:logs})};
+    }
+    if(u.pathname.indexOf('/api/hb')===0){
+      const on=u.searchParams.get('on')==='1';
+      hbOn=on;
+      logs.push('['+Math.floor((Date.now()-t0)/1000)+'s] 心跳灯 '+(on?'开启':'关闭'));
+      return {json:async()=>({ok:true,heartbeat:on})};
+    }
+    const p=u.searchParams.get('p'), a=u.searchParams.get('a');
+    const prev=st.protocol;
+    if(p) st.protocol=p;
+    if(a==='power') st.power=(p&&p!==prev)?true:!st.power;
+    else if(a==='on') st.power=true;
+    else if(a==='off') st.power=false;
+    else if(a==='temp_up'){st.degrees=Math.min(30,st.degrees+1);st.power=true;}
+    else if(a==='temp_down'){st.degrees=Math.max(16,st.degrees-1);st.power=true;}
+    else if(['cool','heat','dry','fan'].includes(a)){st.mode=a;st.power=true;}
+    logs.push('['+Math.floor((Date.now()-t0)/1000)+'s] 发送 '+st.protocol+' | '+a+
+      ' | power='+(st.power?1:0)+' temp='+st.degrees+' mode='+st.mode);
+    await new Promise(r=>setTimeout(r,150));
+    return {json:async()=>({...st})};
+  };
+})();
+
+function render(s){
+  if(!s) return;
+  $('info').innerHTML='协议：<b>'+s.protocol+'</b>　电源：<b>'+(s.power?'开':'关')+
+    '</b><br>温度：<b>'+s.degrees+'℃</b>　模式：<b>'+s.mode+'</b>';
+}
+
+async function setHb(){
+  try{await fetch('/api/hb?on='+($('hb').checked?1:0));}catch(e){}
+}
+
+async function act(a){
+  const p=$('p').value;
+  const r=$('rp').checked?3:1;
+  $('info').textContent='发送中…';
+  try{
+    const r2=await fetch('/api/ac?p='+p+'&a='+a+'&r='+r);
+    const j=await r2.json();
+    if(j.ok){render(j);}else{$('info').textContent='失败：'+(j.error||'未知');}
+  }catch(e){$('info').textContent='连接失败';}
+}
+
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+async function sweep(){
+  if(running){running=false;$('sw').textContent='全部协议试一遍';return;}
+  running=true;$('sw').textContent='停止';
+  const opts=[...$('p').options];
+  for(const o of opts){
+    if(!running) break;
+    $('p').value=o.value;
+    $('info').textContent='正在尝试 '+o.textContent+'…';
+    try{
+      const r=await fetch('/api/ac?p='+o.value+'&a=on');
+      const j=await r.json();
+      if(!j.ok) $('info').textContent=o.textContent+' 不支持：'+(j.error||'');
+    }catch(e){}
+    await sleep(2000);
+  }
+  running=false;$('sw').textContent='全部协议试一遍';
+}
+
+async function poll(){
+  try{
+    const j=await (await fetch('/api/log')).json();
+    const box=$('log');
+    const atBottom=box.scrollTop+box.clientHeight>=box.scrollHeight-20;
+    box.textContent=(j.lines||[]).join('\n');
+    $('meta').textContent='运行 '+j.uptime+'s · 本机 '+j.ip;
+    if(typeof j.heartbeat==='boolean') $('hb').checked=j.heartbeat;
+    if(atBottom) box.scrollTop=box.scrollHeight;
+  }catch(e){}
+}
+poll();setInterval(poll,2000);
+</script>
+</body>
+</html>

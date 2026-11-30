@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#0f172a">
+<title>空调控制</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;min-height:100vh;background:#0b1220;color:#e2e8f0;
+       font-family:-apple-system,"PingFang SC",sans-serif;
+       display:flex;align-items:center;justify-content:center;padding:18px}
+  .card{width:100%;max-width:420px;background:#151f33;border:1px solid #1f2c46;
+        border-radius:22px;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  h1{margin:0;font-size:18px;letter-spacing:.5px}
+  .sub{font-size:11px;color:#7c8ba6;margin-top:4px}
+  button{border:0;font-family:inherit;cursor:pointer;color:#e2e8f0}
+  button:active{transform:scale(.97)}
+  .power{background:#334155;border-radius:12px;padding:10px 18px;
+         font-size:14px;font-weight:600;color:#cbd5e1;transition:.15s}
+  .power.on{background:#ef4444;color:#fff}
+  .temp{display:flex;align-items:center;justify-content:space-between;
+        margin:22px 0 18px;padding:8px 6px;
+        background:#0e1729;border-radius:18px}
+  .rnd{width:56px;height:56px;border-radius:50%;background:#243149;
+       font-size:26px;line-height:1;color:#cbd5e1}
+  .deg{font-size:56px;font-weight:200;letter-spacing:-2px;transition:opacity .2s}
+  .deg small{font-size:18px;font-weight:400;color:#7c8ba6;margin-left:2px}
+  .off .deg{opacity:.35}
+  .sec{font-size:11px;color:#7c8ba6;margin:0 0 8px 2px;letter-spacing:1px}
+  .chips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px}
+  .chips button{padding:12px 0;border-radius:11px;background:#1c2740;
+                font-size:13px;color:#94a3b8;transition:.15s}
+  .chips button.on{background:#3b82f6;color:#fff;font-weight:600}
+  .wide{width:100%;padding:13px;border-radius:12px;background:#1c2740;
+        font-size:14px;color:#94a3b8;margin-bottom:16px}
+  .wide.on{background:#2563eb;color:#fff}
+  .foot{display:flex;justify-content:space-between;align-items:center;
+        font-size:11px;color:#64748b;border-top:1px solid #1f2c46;padding-top:12px}
+  .foot a{color:#60a5fa;text-decoration:none}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);
+         background:#1e293b;border:1px solid #334155;color:#e2e8f0;
+         padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;
+         transition:opacity .2s;pointer-events:none;max-width:90vw}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top">
+    <div>
+      <h1>空调控制</h1>
+      <div class="sub" id="sub">TCL112AC · 连接中…</div>
+    </div>
+    <button class="power" id="pw" onclick="act('a=power')">开机</button>
+  </div>
+
+  <div class="temp">
+    <button class="rnd" onclick="act('a=temp_down')">−</button>
+    <div class="deg"><span id="deg">--</span><small>℃</small></div>
+    <button class="rnd" onclick="act('a=temp_up')">+</button>
+  </div>
+
+  <div class="sec">模式</div>
+  <div class="chips" id="modes">
+    <button data-k="cool" onclick="act('a=cool')">制冷</button>
+    <button data-k="heat" onclick="act('a=heat')">制热</button>
+    <button data-k="dry" onclick="act('a=dry')">除湿</button>
+    <button data-k="fan" onclick="act('a=fan')">送风</button>
+  </div>
+
+  <div class="sec">风速</div>
+  <div class="chips" id="fans">
+    <button data-k="auto" onclick="act('a=fan_speed&f=auto')">自动</button>
+    <button data-k="low" onclick="act('a=fan_speed&f=low')">低</button>
+    <button data-k="medium" onclick="act('a=fan_speed&f=medium')">中</button>
+    <button data-k="high" onclick="act('a=fan_speed&f=high')">高</button>
+  </div>
+
+  <button class="wide" id="sw" onclick="act('a=swing&s='+(st.swing?0:1))">摆风：--</button>
+
+  <div class="foot">
+    <span id="net">—</span>
+    <a href="/debug">协议测试</a>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const $ = id => document.getElementById(id);
+let st = {power:false, degrees:24, mode:'cool', fan:'auto', swing:false};
+let busy = false;
+
+function toast(msg){
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(()=>t.classList.remove('show'), 1600);
+}
+
+function paint(){
+  $('deg').textContent = st.degrees || '--';
+  $('pw').textContent = st.power ? '关机' : '开机';
+  $('pw').className = 'power' + (st.power ? ' on' : '');
+  document.body.classList.toggle('off', !st.power);
+  for (const b of $('modes').children) b.classList.toggle('on', b.dataset.k === st.mode);
+  for (const b of $('fans').children) b.classList.toggle('on', b.dataset.k === st.fan);
+  $('sw').textContent = '摆风：' + (st.swing ? '开' : '关');
+  $('sw').classList.toggle('on', !!st.swing);
+  $('sub').textContent = 'TCL112AC · ' + (st.ip || '—') +
+    (st.apmode ? ' · 配网模式' : '');
+  $('net').textContent = st.ssid ? ('Wi-Fi ' + st.ssid) : '未连接 Wi-Fi';
+}
+
+async function act(q){
+  if (busy) return;
+  busy = true;
+  try{
+    const r = await fetch('/api/ac?p=TCL112AC&' + q);
+    const j = await r.json();
+    if (j.ok){ st = j; paint(); } else { toast(j.error || '操作失败'); }
+  }catch(e){
+    toast('连接失败');
+  }finally{
+    busy = false;
+  }
+}
+
+async function poll(){
+  try{
+    const j = await (await fetch('/api/state')).json();
+    if (j && j.ok !== false){ st = j; paint(); }
+  }catch(e){}
+}
+poll();
+let timer = setInterval(poll, 3000);
+// 切到后台时暂停轮询，回到前台立即刷新
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    clearInterval(timer);
+    timer = null;
+  } else if (!timer) {
+    poll();
+    timer = setInterval(poll, 3000);
+  }
+});
+</script>
+</body>
+</html>
