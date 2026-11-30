@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <meta name="theme-color" content="#0f172a">
-<title>空调配网</title>
+<title>设备配网</title>
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   body{margin:0;min-height:100vh;background:#0b1220;color:#e2e8f0;
@@ -42,7 +42,7 @@
 <body>
 <div class="card">
   <h1>连接 Wi-Fi</h1>
-  <div class="sub">选择家里的 Wi-Fi 并输入密码，空调板会自动连接。连接成功后热点 IR-Setup 会消失。</div>
+  <div class="sub">选择家里的 Wi-Fi 并输入密码，设备会自动连接。连接成功后热点会消失。</div>
 
   <label>可用网络</label>
   <div class="list" id="list"><div class="empty">正在扫描…</div></div>
@@ -120,7 +120,7 @@ async function save(){
       $('msg').textContent = '已保存，板子正在重启并连接 ' + ssid + '…';
     }
   }catch(e){
-    $('msg').textContent = '请求失败，请确认仍连接着 IR-Setup 热点';
+    $('msg').textContent = '请求失败，请确认仍连接着设备热点';
     $('go').disabled = false;
     $('go').textContent = '连接';
   }

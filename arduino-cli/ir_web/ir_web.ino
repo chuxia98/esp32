@@ -5,8 +5,6 @@
 
 #include <WiFi.h>
 #include <WebServer.h>
-#include <ESPmDNS.h>
-#include <DNSServer.h>
 #include <Preferences.h>
 #include <IRremoteESP8266.h>
 #include <IRsend.h>
@@ -14,25 +12,20 @@
 #include <IRutils.h>
 #include "secrets.h"
 #include "pages.h"
+#include "NodeCore.h"
 
 const uint16_t kIrLedPin = 4;
 const uint8_t kLedPin = 2;    // 板载 LED
 const uint8_t kBootPin = 0;   // BOOT 键，长按 5 秒清除配网
 const char* kApSsid = "IR-Setup";
 const char* kHostname = "ir";
+const char* kGateHost = "gate.local";  // 门禁独立设备
 
 IRac ac(kIrLedPin);
-WebServer server(80);
-DNSServer dns;
 Preferences prefs;
-
-bool gApMode = false;
-String gSsid;
-String gPass;
-
-bool gHeartbeat = true;
-bool gLedState = false;
-uint32_t gLastBeat = 0;
+NodeCore core(kApSsid, kHostname, kLedPin, kBootPin);
+WebServer& server = core.server();
+NodeWifi& wifi = core.wifi();
 
 // 当前状态：TCL112AC 每次发送完整状态帧
 decode_type_t gProtocol = decode_type_t::TCL112AC;
@@ -74,35 +67,6 @@ void logLine(const String& msg) {
   gLogTotal++;
   Serial.println(line);
   flushLog();
-}
-
-String jsonEsc(const String& s) {
-  String o;
-  for (size_t i = 0; i < s.length(); i++) {
-    char c = s[i];
-    if (c == '"' || c == '\\') {
-      o += '\\';
-      o += c;
-    } else if (c == '\n') {
-      o += "\\n";
-    } else if ((uint8_t)c < 0x20) {
-      o += ' ';
-    } else {
-      o += c;
-    }
-  }
-  return o;
-}
-
-void sendJson(int code, const String& body) {
-  server.sendHeader("Access-Control-Allow-Origin", "*");
-  server.sendHeader("Cache-Control", "no-store");
-  server.send(code, "application/json; charset=utf-8", body);
-}
-
-void sendPage(const char* page) {
-  server.sendHeader("Cache-Control", "no-store");
-  server.send_P(200, "text/html; charset=utf-8", page);
 }
 
 const char* modeName(stdAc::opmode_t m) {
@@ -192,32 +156,34 @@ String stateJson(bool ok, const String& err = "") {
   String s = "{\"ok\":";
   s += ok ? "true" : "false";
   if (!ok) {
-    s += ",\"error\":\"" + jsonEsc(err) + "\"}";
+    s += ",\"error\":\"" + NodeCore::jsonEsc(err) + "\"}";
     return s;
   }
-  IPAddress ip = gApMode ? WiFi.softAPIP() : WiFi.localIP();
   s += ",\"protocol\":\"" + String(typeToString(gProtocol)) + "\"";
   s += ",\"power\":" + String(gPower ? "true" : "false");
   s += ",\"degrees\":" + String(gDegrees);
   s += ",\"mode\":\"" + String(modeName(gMode)) + "\"";
   s += ",\"fan\":\"" + String(fanName(gFan)) + "\"";
   s += ",\"swing\":" + String(gSwing ? "true" : "false");
-  s += ",\"apmode\":" + String(gApMode ? "true" : "false");
-  s += ",\"ip\":\"" + ip.toString() + "\"";
-  s += ",\"ssid\":\"" + jsonEsc(gSsid) + "\"";
-  s += ",\"rssi\":" + String(gApMode ? 0 : WiFi.RSSI());
+  s += ",\"apmode\":" + String(wifi.isApMode() ? "true" : "false");
+  s += ",\"ip\":\"" + wifi.ip() + "\"";
+  s += ",\"ssid\":\"" + NodeCore::jsonEsc(wifi.ssid()) + "\"";
+  s += ",\"rssi\":" + String(wifi.rssi());
   s += ",\"uptime\":" + String(millis() / 1000);
-  s += ",\"heartbeat\":" + String(gHeartbeat ? "true" : "false");
+  s += ",\"heartbeat\":" + String(core.heartbeat() ? "true" : "false");
   s += "}";
   return s;
 }
 
-void handleRoot() {
-  sendPage(gApMode ? kPageSetup : kPageIndex);
+// 空调板上访问 /gate 时跳到独立门禁设备；Mac 页面的 /gate 由 serve.py 本地提供
+void handleGateRedirect() {
+  String url = String("http://") + kGateHost + "/gate";
+  server.sendHeader("Location", url, true);
+  server.send(302, "text/plain", "");
 }
 
 void handleDebug() {
-  sendPage(kPageDebug);
+  core.sendPage(kPageDebug);
 }
 
 void handleState() {
@@ -229,30 +195,27 @@ void handleState() {
     for (uint8_t i = 0; i < gLogCount; i++) {
       uint8_t idx = (gLogIdx + kLogMax - gLogCount + i) % kLogMax;
       if (i) s += ",";
-      s += "\"" + jsonEsc(gLogs[idx]) + "\"";
+      s += "\"" + NodeCore::jsonEsc(gLogs[idx]) + "\"";
     }
     s += "]}";
   }
-  sendJson(200, s);
+  core.sendJson(200, s);
 }
 
 void handleHb() {
-  gHeartbeat = (server.arg("on") == "1");
-  if (!gHeartbeat) {
-    gLedState = false;
-    digitalWrite(kLedPin, LOW);
-  }
+  bool on = (server.arg("on") == "1");
+  core.setHeartbeat(on);
   String j = "{\"ok\":true,\"heartbeat\":";
-  j += gHeartbeat ? "true" : "false";
+  j += on ? "true" : "false";
   j += "}";
-  sendJson(200, j);
-  logLine(String("心跳灯 ") + (gHeartbeat ? "开启" : "关闭"));
+  core.sendJson(200, j);
+  logLine(String("心跳灯 ") + (on ? "开启" : "关闭"));
 }
 
 void handleAc() {
   String a = server.arg("a");
   if (a.isEmpty()) {
-    sendJson(400, stateJson(false, "缺少动作参数"));
+    core.sendJson(400, stateJson(false, "缺少动作参数"));
     return;
   }
 
@@ -262,11 +225,11 @@ void handleAc() {
   if (!p.isEmpty()) {
     decode_type_t t = strToDecodeType(p.c_str());
     if (t == decode_type_t::UNKNOWN) {
-      sendJson(400, stateJson(false, "未知协议"));
+      core.sendJson(400, stateJson(false, "未知协议"));
       return;
     }
     if (!IRac::isProtocolSupported(t)) {
-      sendJson(400, stateJson(false, "该协议不支持发送"));
+      core.sendJson(400, stateJson(false, "该协议不支持发送"));
       return;
     }
     proto = t;
@@ -310,7 +273,7 @@ void handleAc() {
   } else if (a == "swing") {
     gSwing = (server.arg("s") == "1");
   } else {
-    sendJson(400, stateJson(false, "未知动作"));
+    core.sendJson(400, stateJson(false, "未知动作"));
     return;
   }
 
@@ -328,119 +291,15 @@ void handleAc() {
            typeToString(gProtocol).c_str(), a.c_str(), gPower, gDegrees,
            modeName(gMode), fanName(gFan), gSwing, rep);
   logLine(buf);
-  sendJson(200, stateJson(true));
-}
-
-void handleScan() {
-  int n = WiFi.scanNetworks();
-  String j = "{\"ok\":true,\"networks\":[";
-  String seen[24];
-  uint8_t seenCount = 0;
-  bool first = true;
-  for (int i = 0; i < n && seenCount < 24; i++) {
-    String ssid = WiFi.SSID(i);
-    ssid.trim();
-    if (ssid.isEmpty()) continue;
-    bool dup = false;
-    for (uint8_t k = 0; k < seenCount; k++) {
-      if (seen[k] == ssid) { dup = true; break; }
-    }
-    if (dup) continue;
-    seen[seenCount++] = ssid;
-    if (!first) j += ",";
-    first = false;
-    j += "{\"ssid\":\"" + jsonEsc(ssid) + "\"";
-    j += ",\"rssi\":" + String(WiFi.RSSI(i));
-    j += ",\"secure\":" + String(WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? "false" : "true");
-    j += "}";
-  }
-  WiFi.scanDelete();
-  j += "]}";
-  sendJson(200, j);
-}
-
-void handleSave() {
-  String ssid = server.arg("ssid");
-  String pass = server.arg("pass");
-  ssid.trim();
-  if (ssid.isEmpty()) {
-    sendJson(400, "{\"ok\":false,\"error\":\"Wi-Fi 名称不能为空\"}");
-    return;
-  }
-  if (ssid.length() > 32 || pass.length() > 64) {
-    sendJson(400, "{\"ok\":false,\"error\":\"名称或密码过长\"}");
-    return;
-  }
-  prefs.begin("wifi", false);
-  prefs.putString("ssid", ssid);
-  prefs.putString("pass", pass);
-  prefs.end();
-  logLine("已保存 Wi-Fi: " + ssid + "，即将重启");
-  sendJson(200, "{\"ok\":true}");
-  delay(800);
-  ESP.restart();
-}
-
-void handleNotFound() {
-  if (gApMode) {
-    // 强制门户：任意域名都跳回配网页
-    server.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/", true);
-    server.send(302, "text/plain", "");
-  } else {
-    sendJson(404, "{\"ok\":false,\"error\":\"not found\"}");
-  }
-}
-
-void loadCreds() {
-  prefs.begin("wifi", true);
-  gSsid = prefs.getString("ssid", "");
-  gPass = prefs.getString("pass", "");
-  prefs.end();
-}
-
-bool connectSta(uint32_t timeoutMs) {
-  if (gSsid.isEmpty()) return false;
-  WiFi.mode(WIFI_STA);
-  WiFi.setHostname(kHostname);
-  WiFi.setSleep(false);
-  WiFi.begin(gSsid.c_str(), gPass.c_str());
-  Serial.printf("连接 Wi-Fi: %s", gSsid.c_str());
-  uint32_t start = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - start < timeoutMs) {
-    delay(400);
-    Serial.print(".");
-  }
-  Serial.println();
-  return WiFi.status() == WL_CONNECTED;
-}
-
-void startAp() {
-  gApMode = true;
-  // AP_STA：保持热点同时可以扫描周边 Wi-Fi
-  WiFi.mode(WIFI_AP_STA);
-  WiFi.softAP(kApSsid);  // 开放热点，方便首次配置
-  dns.start(53, "*", WiFi.softAPIP());
-  Serial.printf("配网热点: %s  地址: http://%s\n", kApSsid,
-                WiFi.softAPIP().toString().c_str());
-  logLine(String("进入配网模式，热点 ") + kApSsid);
-}
-
-void startSta() {
-  gApMode = false;
-  Serial.printf("Wi-Fi 已连接，IP: %s\n", WiFi.localIP().toString().c_str());
-  logLine("Wi-Fi 已连接 " + WiFi.localIP().toString());
-  if (MDNS.begin(kHostname)) Serial.println("mDNS: http://ir.local");
+  core.sendJson(200, stateJson(true));
 }
 
 void registerRoutes() {
-  server.on("/", handleRoot);
   server.on("/debug", handleDebug);
   server.on("/api/ac", handleAc);
   server.on("/api/state", handleState);
   server.on("/api/hb", handleHb);
-  server.on("/scan", handleScan);
-  server.on("/save", handleSave);
-  server.onNotFound(handleNotFound);
+  server.on("/gate", handleGateRedirect);
 }
 
 void setup() {
@@ -448,73 +307,21 @@ void setup() {
   delay(300);
   Serial.println();
   Serial.println("=== ESP32 空调控制 · TCL112AC ===");
-  pinMode(kLedPin, OUTPUT);
-  pinMode(kBootPin, INPUT_PULLUP);
-  digitalWrite(kLedPin, LOW);
 
-  loadCreds();
   loadAcState();
-  bool connected = connectSta(20000);
-  if (connected) {
-    startSta();
-  } else {
-    logLine("Wi-Fi 连接失败，进入配网模式");
-    startAp();
-  }
+  core.setLogger(logLine);
+  core.setRootHandler([]() { core.sendPage(kPageIndex); });
+  core.begin();
 
   registerRoutes();
-  server.begin();
+  core.start();
   Serial.println("网页服务已启动");
 }
 
 void loop() {
-  if (gApMode) dns.processNextRequest();
-  server.handleClient();
+  core.loop();
 
-  // BOOT 长按 5 秒：清除 Wi-Fi 配置并重启进入配网
-  static uint32_t bootDown = 0;
-  if (digitalRead(kBootPin) == LOW) {
-    if (bootDown == 0) bootDown = millis();
-    if (bootDown && millis() - bootDown > 5000) {
-      Serial.println("BOOT 长按：清除 Wi-Fi 配置");
-      prefs.begin("wifi", false);
-      prefs.clear();
-      prefs.end();
-      delay(200);
-      ESP.restart();
-    }
-  } else {
-    bootDown = 0;
-  }
-
-  // 状态灯：配网模式快闪，正常模式按心跳慢闪
-  uint32_t beatInterval = gApMode ? 200 : 500;
-  if (gApMode || gHeartbeat) {
-    if (millis() - gLastBeat >= beatInterval) {
-      gLastBeat = millis();
-      gLedState = !gLedState;
-      digitalWrite(kLedPin, gLedState);
-    }
-  }
-
-  if (!gApMode) {
-    // 断线重连；持续 3 分钟连不上则重启（重启后仍失败会自动回到配网模式）
-    static uint32_t lastCheck = 0;
-    static uint32_t downSince = 0;
-    if (millis() - lastCheck > 5000) {
-      lastCheck = millis();
-      if (WiFi.status() == WL_CONNECTED) {
-        downSince = 0;
-      } else if (downSince == 0) {
-        downSince = millis();
-        Serial.println("Wi-Fi 断开，重连中…");
-        logLine("Wi-Fi 断开，重连中");
-        WiFi.reconnect();
-      } else if (millis() - downSince > 180000) {
-        ESP.restart();
-      }
-    }
-
+  if (!wifi.isApMode()) {
     // 日志推送到 Mac（可选）
     if (WiFi.status() == WL_CONNECTED && millis() - gLastLogTry > 10000) {
       gLastLogTry = millis();
