@@ -72,6 +72,15 @@ curl -s "http://ir.local/api/led?beacon=5000"  # GPIO4 连发 5 秒 38kHz，并�
 
 `/api/led` 返回的 `low_samples` 接近 `samples` 说明 LED 正对接收头且在工作；接近 0 说明发射端没发光。
 
+## 云端控制
+
+外网页面（Caddy basic auth，用户名 `admin`）：
+
+- 空调：`https://<your-domain>/remote/ac/`
+- 门禁：`https://<your-domain>/remote/gate`
+
+板子通过 `libraries/NodeCloud` 主动连 `wss://<your-domain>/remote/acws`，云端中继在 `cloud/relay.py`，部署用 `./tools/deploy_cloud.sh`。云端 token 写在 `arduino-cli/*/secrets.h`（已 gitignore），服务端只保存其 SHA-256；局域网直连方式不变。
+
 ## 相关文档
 
 - [实现与使用说明](./实现与使用.md)

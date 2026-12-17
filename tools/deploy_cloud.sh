@@ -3,7 +3,7 @@
 # 首次部署前先按 cloud/Caddyfile.snippet 配好 Caddy 和 /etc/esp32-relay.env
 set -euo pipefail
 
-HOST="${HOST:-ubuntu@<your-server-ip>}"
+HOST="${HOST:?请指定服务器，例如 HOST=ubuntu@<your-server-ip> ./tools/deploy_cloud.sh}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 ssh "$HOST" 'sudo mkdir -p /opt/esp32-relay/web && sudo chown -R ubuntu:ubuntu /opt/esp32-relay'
