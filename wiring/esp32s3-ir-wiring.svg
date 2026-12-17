@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1120" viewBox="0 0 1200 1120" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif">
+  <rect width="1200" height="1120" fill="#ffffff"/>
+
+  <!-- 标题 -->
+  <text x="60" y="52" font-size="30" font-weight="700" fill="#0f172a">ESP32-S3 红外收发接线图</text>
+  <text x="60" y="88" font-size="17" fill="#475569">发射：GPIO4 → 1kΩ → SS8050；接收：GPIO5 ← VS1838B OUT</text>
+
+  <!-- 图例 -->
+  <g font-size="15" fill="#475569">
+    <rect x="760" y="66" width="26" height="4" fill="#dc2626"/><text x="794" y="74">电源</text>
+    <rect x="850" y="66" width="26" height="4" fill="#111827"/><text x="884" y="74">GND</text>
+    <rect x="940" y="66" width="26" height="4" fill="#16a34a"/><text x="974" y="74">信号</text>
+    <rect x="1030" y="66" width="26" height="4" fill="#f97316"/><text x="1064" y="74">驱动</text>
+  </g>
+
+  <!-- 开发板 -->
+  <rect x="60" y="150" width="230" height="540" rx="14" fill="#1f2937" stroke="#0b1220" stroke-width="2"/>
+  <text x="175" y="192" text-anchor="middle" font-size="19" font-weight="700" fill="#f8fafc">ESP32-S3-N16R8</text>
+  <text x="175" y="214" text-anchor="middle" font-size="12" fill="#94a3b8">USB-C 朝下</text>
+  <rect x="135" y="620" width="80" height="30" rx="4" fill="#475569"/>
+  <text x="175" y="641" text-anchor="middle" font-size="13" fill="#e2e8f0">USB-C</text>
+
+  <!-- 板子引脚（以丝印数字为准） -->
+  <g font-size="16" fill="#f8fafc" text-anchor="end">
+    <text x="276" y="256">3V3</text>
+    <text x="276" y="376">4</text>
+    <text x="276" y="426">5</text>
+    <text x="276" y="506">5V</text>
+    <text x="276" y="576">GND</text>
+  </g>
+  <g fill="#fbbf24">
+    <rect x="280" y="243" width="20" height="14" rx="2"/>
+    <rect x="280" y="363" width="20" height="14" rx="2"/>
+    <rect x="280" y="413" width="20" height="14" rx="2"/>
+    <rect x="280" y="493" width="20" height="14" rx="2"/>
+    <rect x="280" y="563" width="20" height="14" rx="2"/>
+  </g>
+
+  <!-- ===== 接收区 ===== -->
+  <rect x="430" y="170" width="680" height="235" rx="14" fill="none" stroke="#cbd5e1" stroke-dasharray="8 6"/>
+  <text x="446" y="194" font-size="15" font-weight="700" fill="#64748b">接收 · 学习/自测</text>
+
+  <rect x="520" y="200" width="250" height="130" rx="10" fill="#f1f5f9" stroke="#94a3b8" stroke-width="2"/>
+  <text x="645" y="228" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">VS1838B</text>
+  <text x="645" y="250" text-anchor="middle" font-size="13" fill="#475569">38kHz 红外接收头</text>
+  <text x="645" y="272" text-anchor="middle" font-size="12" fill="#64748b">凸透镜正面朝自己</text>
+  <g font-size="14" fill="#334155" text-anchor="start">
+    <text x="536" y="233">VCC</text>
+    <text x="536" y="268">GND</text>
+    <text x="536" y="303">OUT</text>
+  </g>
+
+  <!-- 3V3 → VCC -->
+  <path d="M300 250 H430 V230 H520" stroke="#dc2626" stroke-width="3" fill="none" stroke-linejoin="round"/>
+  <text x="372" y="220" font-size="14" fill="#dc2626">3.3V</text>
+
+  <!-- GND 符号（接收） -->
+  <path d="M520 265 H470 V310" stroke="#111827" stroke-width="3" fill="none" stroke-linejoin="round"/>
+  <line x1="445" y1="310" x2="495" y2="310" stroke="#111827" stroke-width="3"/>
+  <line x1="452" y1="318" x2="488" y2="318" stroke="#111827" stroke-width="3"/>
+  <line x1="461" y1="326" x2="479" y2="326" stroke="#111827" stroke-width="3"/>
+  <text x="470" y="348" text-anchor="middle" font-size="13" fill="#111827">GND</text>
+
+  <!-- GPIO5 → OUT -->
+  <path d="M300 420 H455 V300 H520" stroke="#16a34a" stroke-width="3" fill="none" stroke-linejoin="round"/>
+  <text x="378" y="410" font-size="14" fill="#16a34a">GPIO5 → OUT</text>
+
+  <!-- ===== 发射区 ===== -->
+  <rect x="430" y="430" width="680" height="460" rx="14" fill="none" stroke="#cbd5e1" stroke-dasharray="8 6"/>
+  <text x="446" y="454" font-size="15" font-weight="700" fill="#64748b">发射 · 控制空调</text>
+
+  <!-- 5V → 100Ω -->
+  <path d="M300 500 H380 V470 H980 V530" stroke="#dc2626" stroke-width="3" fill="none" stroke-linejoin="round"/>
+  <text x="620" y="460" font-size="14" fill="#dc2626">5V（3.3V 也可，距离更短）</text>
+
+  <!-- 100Ω -->
+  <rect x="962" y="530" width="36" height="90" rx="4" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+  <text x="1014" y="566" font-size="15" fill="#0f172a">100Ω</text>
+  <text x="1014" y="586" font-size="12" fill="#64748b">LED 限流</text>
+  <path d="M980 620 V625" stroke="#f97316" stroke-width="3"/>
+
+  <!-- 红外 LED（阳极朝上） -->
+  <polygon points="962,625 998,625 980,665" fill="#f97316" stroke="#c2410c" stroke-width="2"/>
+  <line x1="960" y1="668" x2="1000" y2="668" stroke="#c2410c" stroke-width="3"/>
+  <text x="1014" y="632" font-size="15" fill="#0f172a">940nm</text>
+  <text x="1014" y="652" font-size="12" fill="#64748b">长脚 + / 短脚 −</text>
+  <path d="M980 668 V692" stroke="#f97316" stroke-width="3"/>
+
+  <!-- SS8050 -->
+  <circle cx="980" cy="740" r="48" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+  <line x1="952" y1="722" x2="952" y2="758" stroke="#334155" stroke-width="3"/>
+  <path d="M932 740 H952" stroke="#334155" stroke-width="2.5"/>
+  <path d="M952 727 L980 692" stroke="#334155" stroke-width="2.5"/>
+  <path d="M952 753 L980 788" stroke="#334155" stroke-width="2.5"/>
+  <polygon points="970,780 982,790 968,792" fill="#334155"/>
+  <text x="1002" y="700" font-size="12" fill="#334155">C</text>
+  <text x="938" y="732" font-size="12" fill="#334155">B</text>
+  <text x="990" y="806" font-size="12" fill="#334155">E</text>
+  <text x="1042" y="746" font-size="15" font-weight="700" fill="#0f172a">SS8050</text>
+  <text x="1042" y="766" font-size="12" fill="#64748b">NPN · E-B-C</text>
+
+  <!-- GPIO4 → 1kΩ → B -->
+  <path d="M300 370 H330 V700 H760" stroke="#16a34a" stroke-width="3" fill="none" stroke-linejoin="round"/>
+  <text x="340" y="360" font-size="14" fill="#16a34a">GPIO4</text>
+  <rect x="760" y="685" width="100" height="30" rx="4" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+  <text x="810" y="676" text-anchor="middle" font-size="15" fill="#0f172a">1kΩ</text>
+  <path d="M860 700 H900 V740 H932" stroke="#16a34a" stroke-width="3" fill="none" stroke-linejoin="round"/>
+
+  <!-- E → GND -->
+  <path d="M980 788 V820" stroke="#111827" stroke-width="3"/>
+  <line x1="955" y1="820" x2="1005" y2="820" stroke="#111827" stroke-width="3"/>
+  <line x1="962" y1="828" x2="998" y2="828" stroke="#111827" stroke-width="3"/>
+  <line x1="970" y1="836" x2="990" y2="836" stroke="#111827" stroke-width="3"/>
+  <text x="980" y="858" text-anchor="middle" font-size="13" fill="#111827">GND</text>
+
+  <!-- 板子 GND -->
+  <path d="M300 570 H340 V580" stroke="#111827" stroke-width="3" fill="none"/>
+  <line x1="315" y1="580" x2="365" y2="580" stroke="#111827" stroke-width="3"/>
+  <line x1="322" y1="588" x2="358" y2="588" stroke="#111827" stroke-width="3"/>
+  <line x1="330" y1="596" x2="350" y2="596" stroke="#111827" stroke-width="3"/>
+  <text x="340" y="616" text-anchor="middle" font-size="13" fill="#111827">GND</text>
+
+  <!-- 说明 -->
+  <text x="60" y="940" font-size="17" font-weight="700" fill="#0f172a">接线要点</text>
+  <g font-size="15" fill="#334155">
+    <text x="60" y="970">① 以板子丝印数字为准：印 4 的孔接基极电阻，印 5 的孔接接收头 OUT，不要按物理位置数。</text>
+    <text x="60" y="996">② VS1838B（凸透镜朝自己、引脚朝下）：左→右为 OUT、GND、VCC；VCC 只能接 3V3，严禁 5V。</text>
+    <text x="60" y="1022">③ 红外 LED 有极性：长脚（阳极）接 100Ω，短脚（阴极）接 C；严禁直连 GPIO。</text>
+    <text x="60" y="1048">④ 3.3V 供电已实测可用；若控制距离不足，LED 回路改接 5V（100Ω 不变）。</text>
+    <text x="60" y="1074">⑤ 图中所有 GND 符号都接到开发板 GND，即共地。</text>
+  </g>
+</svg>
