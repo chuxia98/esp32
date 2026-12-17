@@ -77,6 +77,9 @@ void NodeWifi::startAp() {
   apMode_ = true;
   // AP_STA：保持热点同时可以扫描周边 Wi-Fi
   WiFi.mode(WIFI_AP_STA);
+  // 停止用旧凭据无限重连：STA 一直处于 connecting 时扫描会返回空
+  WiFi.setAutoReconnect(false);
+  WiFi.disconnect(false, false);
   WiFi.softAP(apSsid_);  // 开放热点，方便首次配置
   dns_.start(53, "*", WiFi.softAPIP());
   Serial.printf("配网热点: %s  地址: http://%s\n", apSsid_,
@@ -147,7 +150,8 @@ void NodeWifi::clearCredentials() {
 // ---- HTTP ----
 
 void NodeWifi::handleScan() {
-  int n = WiFi.scanNetworks();
+  int n = WiFi.scanNetworks(false, true);
+  log("扫描到 " + String(n) + " 个 Wi-Fi");
   String j = "{\"ok\":true,\"networks\":[";
   String seen[24];
   uint8_t seenCount = 0;
@@ -186,6 +190,23 @@ void NodeWifi::handleSave() {
     sendJson(400, "{\"ok\":false,\"error\":\"名称或密码过长\"}");
     return;
   }
+  // 先用新凭据实际连接一次，成功后才写入 NVS，避免密码错误把配置覆盖掉
+  log("验证 Wi-Fi: " + ssid);
+  WiFi.disconnect(false, false);  // 只断开 STA，保留配网热点
+  delay(100);
+  WiFi.begin(ssid.c_str(), pass.c_str());
+  uint32_t start = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - start < 15000) {
+    delay(200);
+  }
+  if (WiFi.status() != WL_CONNECTED) {
+    WiFi.setAutoReconnect(false);
+    WiFi.disconnect(false, false);
+    log("Wi-Fi 验证失败: " + ssid);
+    sendJson(400, "{\"ok\":false,\"error\":\"连接失败，请检查密码是否正确（仅支持 2.4GHz）\"}");
+    return;
+  }
+
   Preferences prefs;
   prefs.begin("wifi", false);
   prefs.putString("ssid", ssid);
