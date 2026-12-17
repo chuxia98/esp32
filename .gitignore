@@ -19,5 +19,10 @@ logs/*.log
 # Trae HTML 分享/预览生成的打包产物
 .trae-html-share-packages/
 
-# 本地环境配置（Mac 局域网 IP 等，每台机器不同）
+# 本地环境配置（Mac 局域网 IP、云端 token 等，每台机器不同）
 arduino-cli/ir_web/secrets.h
+arduino-cli/ir_gate/secrets.h
+
+tmp/
+
+.ai/

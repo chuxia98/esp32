@@ -1,0 +1,78 @@
+网络名,节点,说明
+5V,USB1.VBUS,USB-C 取电
+GND,USB1.GND,USB 插座地
+5V,F1.1,保险丝输入端
+5V_F,F1.2,保险丝输出（=5V_F）
+5V_F,C1.1,10uF 到 GND
+5V_F,C2.1,LDO 输入 1uF
+5V_F,C7.1,100uF 红外储能
+5V_F,U3.VIN,ME6211 输入
+5V_F,U3.EN,使能直接接输入
+5V_F,R7.1,红外 LED 限流电阻
+3V3,U3.VOUT,LDO 输出 3.3V
+3V3,C3.1,LDO 输出 1uF
+3V3,C4.1,模组去耦 100nF
+3V3,U1.3V3,模组 3V3（两个 3V3 脚并联）
+3V3,R3.1,EN 上拉 10k
+3V3,R4.1,IO0 上拉 10k
+3V3,R6.1,状态灯限流 1k
+3V3,R8.1,接收头供电串阻 100Ω
+3V3,U2.VCC,CH340C 第 16 脚
+3V3,U2.V3,CH340C 第 4 脚，3.3V 供电时与 VCC 短接
+3V3,C6.1,CH340C 去耦 100nF
+USB_DP,USB1.DP,USB D+
+USB_DP,U2.UD+,CH340C 第 5 脚
+USB_DM,USB1.DN,USB D-
+USB_DM,U2.UD-,CH340C 第 6 脚
+UART_TX,U1.GPIO43,S3 U0TXD
+UART_TX,U2.RXD,CH340C 第 3 脚
+UART_RX,U1.GPIO44,S3 U0RXD
+UART_RX,U2.TXD,CH340C 第 2 脚
+EN,U1.EN,模组复位
+EN,R3.2,10k 上拉到 3V3
+EN,C5.1,100nF 到 GND
+EN,SW1.1,复位按键
+IO0,U1.GPIO0,下载模式选择
+IO0,R4.2,10k 上拉到 3V3
+IO0,SW2.1,BOOT 按键
+IR_TX,U1.GPIO4,固件 kIrLedPin
+IR_TX,R5.1,1k 基极限流
+IR_TX,TP1,测试点
+IR_B,R5.2,三极管基极
+IR_B,Q1.B,SS8050 第 1 脚
+IR_LED_K,Q1.C,SS8050 第 3 脚（集电极）
+IR_LED_K,D1.K,红外 LED 阴极（短脚）
+IR_LED_A,R7.2,限流电阻输出
+IR_LED_A,D1.A,红外 LED 阳极（长脚）
+IR_RX,U1.GPIO5,固件 kRecvPin
+IR_RX,IR1.OUT,接收头输出
+IR_RX,R9.2,10k 上拉
+IR_RX,TP2,测试点
+IR_RX_VCC,R8.2,串阻输出
+IR_RX_VCC,IR1.VCC,接收头电源（必须 3.3V）
+IR_RX_VCC,C8.1,100nF 到 GND
+IR_RX_VCC,C9.1,10uF 到 GND
+LED_STAT,U1.GPIO48,状态灯（可选不贴）
+LED_STAT,R6.2,1k 限流
+LED_STAT,D2.A,LED 阳极
+GND,USB1.SHIELD,USB 外壳
+GND,R1.2,CC1 5.1k 下拉
+GND,R2.2,CC2 5.1k 下拉
+GND,C1.2,滤波电容地
+GND,C2.2,滤波电容地
+GND,C3.2,滤波电容地
+GND,C4.2,滤波电容地
+GND,C5.2,滤波电容地
+GND,C6.2,滤波电容地
+GND,C7.2,储能电容地
+GND,C8.2,滤波电容地
+GND,C9.2,滤波电容地
+GND,U1.GND,模组地（多脚并联）
+GND,U2.GND,CH340C 第 1 脚
+GND,U3.GND,LDO 地
+GND,Q1.E,SS8050 第 2 脚（发射极）
+GND,IR1.GND,接收头地
+GND,SW1.2,复位按键另一端
+GND,SW2.2,BOOT 按键另一端
+GND,D2.K,状态灯阴极
+GND,TP4,测试点

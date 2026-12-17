@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>空调红外发射 · 接线图</title>
+<style>
+  :root{
+    --bg:#f3f5f8;
+    --card:#ffffff;
+    --ink:#111827;
+    --muted:#6b7280;
+    --line:#e5e7eb;
+    --blue:#2563eb;
+    --red:#dc2626;
+    --gnd:#374151;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    line-height:1.6;
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:40px 24px 56px}
+  header h1{margin:0 0 6px;font-size:26px;letter-spacing:.5px}
+  header .sub{margin:0 0 24px;color:var(--muted);font-size:14px}
+  .card{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:18px;
+    box-shadow:0 6px 20px rgba(17,24,39,.05);
+  }
+  .diagram svg{display:block;width:100%;height:auto}
+  .grid{display:grid;grid-template-columns:1.15fr .85fr;gap:18px;margin-top:18px}
+  h2{font-size:15px;margin:2px 0 12px;letter-spacing:.4px}
+  h2::before{content:"";display:inline-block;width:4px;height:14px;border-radius:2px;background:var(--blue);vertical-align:-2px;margin-right:8px}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:500;font-size:12.5px}
+  td code{background:#f3f4f6;border-radius:4px;padding:1px 5px;font-size:12.5px;font-family:"SF Mono",Menlo,monospace}
+  ul{margin:0;padding-left:18px;font-size:13.5px}
+  li{margin:6px 0}
+  li::marker{color:#9ca3af}
+  .tag{display:inline-block;font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:6px}
+  footer{margin-top:20px;color:var(--muted);font-size:12.5px}
+
+  svg text{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+  .sig{stroke:#1f2937;stroke-width:2.5;fill:none;stroke-linecap:round}
+  .rail5{stroke:var(--red);stroke-width:3;fill:none;stroke-linecap:round}
+  .railg{stroke:var(--gnd);stroke-width:3;fill:none;stroke-linecap:round}
+  .comp{fill:#fff;stroke:#111827;stroke-width:2}
+  .dot{fill:#111827}
+  .t1{font-size:19px;font-weight:600;fill:#111827}
+  .t2{font-size:12px;fill:#6b7280}
+  .pin{font-size:13px;fill:#111827;font-weight:500}
+  .lbl{font-size:13px;fill:#111827}
+  .lbl-dim{font-size:12px;fill:#6b7280}
+  .lbl-red{font-size:13px;fill:var(--red);font-weight:600}
+  .lbl-gnd{font-size:13px;fill:var(--gnd);font-weight:600}
+  .rail3{stroke:#f59e0b;stroke-width:3;fill:none;stroke-linecap:round}
+  .lbl-3v3{font-size:13px;fill:#b45309;font-weight:600}
+  .lbl-blue{font-size:13px;fill:#2563eb;font-weight:600}
+  .sec{font-size:14px;font-weight:600;fill:#111827}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>空调红外发射 · 接线图</h1>
+    <p class="sub">ESP32-S3-N16R8 · TCL112AC · SS8050 单管驱动 · 单次发送</p>
+  </header>
+
+  <section class="card diagram">
+    <svg viewBox="0 0 900 1100" role="img" aria-label="ESP32-S3 红外发射与接收接线示意图">
+      <!-- 5V / GND 电源轨 -->
+      <line x1="320" y1="230" x2="860" y2="230" class="rail5"/>
+      <text x="330" y="216" class="lbl-red">5V</text>
+      <line x1="320" y1="690" x2="860" y2="690" class="railg"/>
+      <text x="330" y="676" class="lbl-gnd">GND</text>
+
+      <!-- 开发板 -->
+      <rect x="70" y="150" width="220" height="910" rx="16" fill="#fff" stroke="#2563eb" stroke-width="2.5"/>
+      <text x="180" y="201" text-anchor="middle" class="t1">ESP32-S3</text>
+      <text x="180" y="226" text-anchor="middle" class="t2">N16R8 · USB-C 供电</text>
+
+      <!-- 引脚 -->
+      <line x1="290" y1="230" x2="320" y2="230" class="rail5"/>
+      <text x="270" y="235" text-anchor="end" class="pin">5V</text>
+
+      <line x1="290" y1="500" x2="320" y2="500" class="sig"/>
+      <text x="270" y="505" text-anchor="end" class="pin">GPIO4</text>
+
+      <line x1="290" y1="690" x2="320" y2="690" class="railg"/>
+      <text x="270" y="695" text-anchor="end" class="pin">GND</text>
+
+      <!-- GPIO4 -> 1k 基极电阻 -->
+      <line x1="320" y1="500" x2="470" y2="500" class="sig"/>
+      <rect x="470" y="491" width="60" height="18" rx="2" class="comp"/>
+      <text x="500" y="478" text-anchor="middle" class="lbl">1kΩ</text>
+      <line x1="530" y1="500" x2="620" y2="500" class="sig"/>
+
+      <!-- SS8050 三极管 -->
+      <line x1="620" y1="470" x2="620" y2="530" class="sig"/>
+      <line x1="620" y1="485" x2="660" y2="450" class="sig"/>
+      <line x1="620" y1="515" x2="660" y2="550" class="sig"/>
+      <polygon points="652,538 668,548 650,552" fill="#1f2937"/>
+      <text x="690" y="486" class="lbl">SS8050</text>
+      <text x="690" y="506" class="lbl-dim">NPN 三极管</text>
+
+      <!-- 集电极 -> 红外 LED -> 100Ω -> 5V -->
+      <line x1="660" y1="450" x2="660" y2="392" class="sig"/>
+      <polygon points="640,360 680,360 660,390" class="comp"/>
+      <line x1="640" y1="392" x2="680" y2="392" class="sig"/>
+      <text x="692" y="356" class="lbl">红外 LED</text>
+      <text x="692" y="376" class="lbl-dim">940nm · 长脚为阳极</text>
+
+      <line x1="660" y1="360" x2="660" y2="330" class="rail5"/>
+      <rect x="651" y="265" width="18" height="65" rx="2" class="comp"/>
+      <text x="682" y="302" class="lbl">100Ω</text>
+      <line x1="660" y1="265" x2="660" y2="230" class="rail5"/>
+      <circle cx="660" cy="230" r="4.5" class="dot"/>
+
+      <!-- 发射极 -> GND -->
+      <line x1="660" y1="550" x2="660" y2="690" class="sig"/>
+      <circle cx="660" cy="690" r="4.5" class="dot"/>
+
+      <!-- 红外指向 -->
+      <line x1="700" y1="430" x2="790" y2="430" stroke="#9ca3af" stroke-width="2" stroke-dasharray="5 5"/>
+      <polygon points="790,424 804,430 790,436" fill="#9ca3af"/>
+      <text x="812" y="435" class="lbl-dim">空调接收窗</text>
+      <text x="700" y="462" class="lbl-dim">发射头对准、无遮挡</text>
+
+      <!-- 说明 -->
+      <text x="70" y="748" class="lbl-dim">注：GPIO 只驱动三极管基极，红外 LED 的电流由 5V 经 100Ω 限流提供。</text>
+
+      <!-- ===== 红外接收（可选 · 调试/学习用） ===== -->
+      <line x1="300" y1="790" x2="860" y2="790" stroke="#d1d5db" stroke-width="1.5" stroke-dasharray="6 6"/>
+      <text x="70" y="775" class="sec">红外接收（可选 · 调试/学习用）</text>
+
+      <line x1="320" y1="900" x2="860" y2="900" class="rail3"/>
+      <text x="330" y="886" class="lbl-3v3">3.3V</text>
+      <line x1="320" y1="1040" x2="860" y2="1040" class="railg"/>
+      <text x="330" y="1026" class="lbl-gnd">GND</text>
+
+      <line x1="290" y1="900" x2="320" y2="900" class="rail3"/>
+      <text x="270" y="905" text-anchor="end" class="pin">3V3</text>
+      <line x1="290" y1="960" x2="600" y2="960" class="sig"/>
+      <text x="270" y="965" text-anchor="end" class="pin">GPIO5</text>
+      <line x1="290" y1="1040" x2="320" y2="1040" class="railg"/>
+      <text x="270" y="1045" text-anchor="end" class="pin">GND</text>
+
+      <!-- VS1838B 接收头 -->
+      <rect x="600" y="920" width="150" height="80" rx="8" fill="#f9fafb" stroke="#111827" stroke-width="2"/>
+      <text x="675" y="955" text-anchor="middle" class="lbl">VS1838B</text>
+      <text x="675" y="975" text-anchor="middle" class="lbl-dim">红外接收头 38kHz</text>
+
+      <line x1="675" y1="920" x2="675" y2="900" class="rail3"/>
+      <text x="686" y="918" class="lbl-3v3">VCC</text>
+      <line x1="675" y1="1000" x2="675" y2="1040" class="sig"/>
+      <text x="686" y="1020" class="lbl">GND</text>
+      <text x="612" y="955" class="lbl">OUT</text>
+
+      <!-- 接收头去耦（可选） -->
+      <text x="768" y="926" class="lbl-dim">可选：VCC 串 100Ω</text>
+      <text x="768" y="946" class="lbl-dim">并 100µF 到 GND</text>
+    </svg>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2>接线清单</h2>
+      <table>
+        <thead>
+          <tr><th>起点</th><th>终点</th><th>说明</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>ESP32-S3 5V</code></td><td>红外回路 5V 轨</td><td>取自 USB-C 5V</td></tr>
+          <tr><td><code>ESP32-S3 GPIO4</code></td><td><code>1kΩ</code> → SS8050 基极 B</td><td>信号脚，只走基极电流</td></tr>
+          <tr><td><code>SS8050 集电极 C</code></td><td>红外 LED 阴极</td><td>低边开关</td></tr>
+          <tr><td><code>红外 LED 阳极</code></td><td><code>100Ω</code> → 5V</td><td>限流电阻不可省</td></tr>
+          <tr><td><code>SS8050 发射极 E</code></td><td><code>GND</code></td><td>必须与板子共地</td></tr>
+          <tr><td><code>VS1838B VCC</code></td><td><code>3V3</code></td><td>3.3V，严禁接 5V</td></tr>
+          <tr><td><code>VS1838B OUT</code></td><td><code>GPIO5</code></td><td>接收信号</td></tr>
+          <tr><td><code>VS1838B GND</code></td><td><code>GND</code></td><td>与板子共地</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>注意</h2>
+      <ul>
+        <li>红外 LED 不能直连 GPIO，必须经三极管驱动。</li>
+        <li>LED 极性：长脚 / 缺角侧为阳极，接 100Ω 那端。</li>
+        <li>代码里 <code>kIrLedPin = 4</code>，接 S3 不用改；单次发送，不要改成连发。</li>
+        <li>可选：5V 与 GND 之间并联 100µF 电解电容，抑制脉冲压降。</li>
+        <li>接收头 VCC 只能 3.3V，接 5V 会烧；OUT 接 GPIO5，不要接 GPIO0/45/46。</li>
+        <li>接收头接好了不代表能读：当前 <code>ir_web</code> 固件不读 GPIO5，要先加 <code>IRrecv</code> 或改刷 <code>ir_remote</code>（它的 <code>kRecvPin</code> 默认 27，S3 上要改成 5）。</li>
+      </ul>
+    </section>
+  </div>
+
+  <footer>
+    元件：红外 LED 940nm ×1 · SS8050 ×1 · 100Ω ×1 · 1kΩ ×1 ／ 编译 FQBN <code>esp32:esp32:esp32s3</code>，PSRAM 选 OPI PSRAM。
+  </footer>
+</div>
+</body>
+</html>

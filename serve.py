@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-# Mac 本地服务器：托管控制页 + 代理 /api 到 ESP32 + 接收设备日志
+# Mac 本地服务器：托管控制页 + 代理 /api 到空调板/门禁板 + 接收设备日志
 # 运行：python3 serve.py
 # 控制页：http://<Mac的局域网IP>:8080     日志：http://<Mac的局域网IP>:8080/logs
+# 门禁页：http://<Mac的局域网IP>:8080/gate
+# 环境变量：IR_DEVICE=192.168.1.4  GATE_DEVICE=192.168.1.5（mDNS 失败时的兜底）
 
 import json
 import os
@@ -17,32 +19,46 @@ WEB = os.path.join(BASE, "web")
 LOG_FILE = os.path.join(BASE, "logs", "ir_device.log")
 PORT = int(os.environ.get("PORT", "8080"))
 LOG_TCP_PORT = int(os.environ.get("LOG_PORT", "8765"))
-FALLBACK = os.environ.get("IR_DEVICE", "192.168.1.4")  # 板子 IP 兜底
 MAX_LINES = 5000
 
-_cache = {"ip": FALLBACK, "ts": 0.0}
+_devices = {
+    "ac": {
+        "host": "ir.local",
+        "fallback": os.environ.get("IR_DEVICE", "192.168.1.4"),
+        "label": "空调板",
+    },
+    "gate": {
+        "host": "gate.local",
+        "fallback": os.environ.get("GATE_DEVICE", "gate.local"),
+        "label": "门禁板",
+    },
+}
+for _d in _devices.values():
+    _d.update(ip=_d["fallback"], ts=0.0)
+
 _log_lock = threading.Lock()
 _logs = []          # 最近日志行
 _log_total = 0      # 累计收到的行数
 _online = False     # 板子是否连着日志通道
 
 
-def device_ip(force=False):
-    """优先通过 mDNS 找 ir.local，失败时用上次/兜底 IP"""
-    if not force and time.time() - _cache["ts"] < 20:
-        return _cache["ip"]
-    ip = _cache["ip"]
+def device_ip(kind, force=False):
+    """优先通过 mDNS 找对应板子，失败时用上次/兜底 IP"""
+    d = _devices[kind]
+    if not force and time.time() - d["ts"] < 20:
+        return d["ip"]
+    ip = d["ip"]
     try:
-        ip = socket.gethostbyname("ir.local")
+        ip = socket.gethostbyname(d["host"])
     except OSError:
-        pass
-    _cache.update(ip=ip, ts=time.time())
+        ip = d["fallback"]
+    d.update(ip=ip, ts=time.time())
     return ip
 
 
 def local_ip():
     # 连板子所在的局域网地址，拿到真正的 Wi-Fi 网卡 IP（避免取到 VPN 地址）
-    for target in (device_ip(), "8.8.8.8"):
+    for target in (device_ip("ac"), "8.8.8.8"):
         try:
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             s.connect((target, 80))
@@ -158,6 +174,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_file("index.html")
         elif u.path == "/debug":
             self.send_file("debug.html")
+        elif u.path == "/gate":
+            self.send_file("gate.html")
         elif u.path == "/logs":
             self._send(200, "text/html; charset=utf-8", LOG_PAGE.encode("utf-8"))
         elif u.path == "/logs/tail":
@@ -167,8 +185,10 @@ class Handler(BaseHTTPRequestHandler):
                 start = 0
             body = json.dumps(log_tail(start), ensure_ascii=False).encode("utf-8")
             self._send(200, "application/json; charset=utf-8", body)
+        elif u.path.startswith("/api/gate"):
+            self.proxy("gate")
         elif u.path.startswith("/api/"):
-            self.proxy()
+            self.proxy("ac")
         elif u.path == "/favicon.ico":
             self._send(204, "text/plain", b"")
         else:
@@ -183,10 +203,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._send(200, "text/html; charset=utf-8", body)
 
-    def proxy(self):
+    def proxy(self, kind):
+        d = _devices[kind]
         last_err = None
         for force in (False, True):
-            ip = device_ip(force=force)
+            ip = device_ip(kind, force=force)
             url = "http://%s%s" % (ip, self.path)
             try:
                 with urllib.request.urlopen(url, timeout=4) as r:
@@ -200,7 +221,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:  # 连不上就换一次 IP 再试
                 last_err = e
         body = json.dumps(
-            {"ok": False, "error": "板子未连接（%s）" % device_ip()},
+            {"ok": False, "error": "%s未连接（%s）" % (d["label"], device_ip(kind))},
             ensure_ascii=False,
         ).encode("utf-8")
         self._send(502, "application/json; charset=utf-8", body)
@@ -220,8 +241,10 @@ def main():
     print("[网页] Mac 服务器已启动", flush=True)
     print(f"[网页] 控制页   http://localhost:{PORT}", flush=True)
     print(f"[网页] 同一 Wi-Fi http://{local_ip()}:{PORT}", flush=True)
+    print(f"[网页] 门禁页   http://localhost:{PORT}/gate", flush=True)
     print(f"[网页] 日志页   http://localhost:{PORT}/logs", flush=True)
-    print(f"[网页] 板子地址 {device_ip(force=True)}（自动通过 ir.local 发现）", flush=True)
+    print(f"[网页] 空调板   {device_ip('ac', force=True)}（mDNS: ir.local）", flush=True)
+    print(f"[网页] 门禁板   {device_ip('gate', force=True)}（mDNS: gate.local）", flush=True)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
 
 
