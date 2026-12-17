@@ -6,6 +6,7 @@
 #include <Arduino.h>
 #include <DNSServer.h>
 #include <WebServer.h>
+#include <IPAddress.h>
 #include <functional>
 
 class NodeWifi {
@@ -13,6 +14,7 @@ class NodeWifi {
   NodeWifi(const char* apSsid, const char* hostname);
 
   void setLogger(std::function<void(const String&)> logger);
+  void setDns(IPAddress dns1, IPAddress dns2);   // 覆盖 DHCP 下发的 DNS，缓解本地 DNS 污染
 
   void begin();                                  // 读取 NVS、连接 STA，失败则开 AP
   void loop();                                   // DNS、断线重连
@@ -30,6 +32,7 @@ class NodeWifi {
   bool connectSta(uint32_t timeoutMs);
   void startAp();
   void startSta();
+  void applyDns();
   void handleScan();
   void handleSave();
   void handleNotFound();
@@ -48,4 +51,8 @@ class NodeWifi {
 
   uint32_t lastCheck_ = 0;
   uint32_t downSince_ = 0;
+  uint32_t lastDns_ = 0;
+  IPAddress dns1_;
+  IPAddress dns2_;
+  bool hasDns_ = false;
 };

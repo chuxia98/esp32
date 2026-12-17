@@ -221,6 +221,32 @@ int runHb(const std::function<String(const char*)>& arg, String& out) {
   return 200;
 }
 
+// /api/net：排查云端连接问题（DNS、解析结果、TCP 443、剩余内存）
+void handleNet() {
+  IPAddress d1 = WiFi.dnsIP(0);
+  IPAddress d2 = WiFi.dnsIP(1);
+  IPAddress ip;
+  uint32_t t0 = millis();
+  bool resolved = WiFi.hostByName(CLOUD_HOST, ip);
+  uint32_t dnsMs = millis() - t0;
+
+  WiFiClient tcp;
+  t0 = millis();
+  bool ok = resolved && tcp.connect(ip, CLOUD_PORT, 3000);
+  uint32_t tcpMs = millis() - t0;
+  if (ok) tcp.stop();
+
+  String j = "{\"ok\":true,\"dns1\":\"" + d1.toString() + "\",\"dns2\":\"" + d2.toString() + "\"";
+  j += ",\"resolved\":" + String(resolved ? "true" : "false");
+  j += ",\"cloudip\":\"" + ip.toString() + "\"";
+  j += ",\"dnsms\":" + String(dnsMs);
+  j += ",\"tcp\":" + String(ok ? "true" : "false");
+  j += ",\"tcpms\":" + String(tcpMs);
+  j += ",\"heap\":" + String(ESP.getFreeHeap());
+  j += "}";
+  core.sendJson(200, j);
+}
+
 void handleHb() {
   String body;
   int code = runHb([&](const char* k) { return server.arg(k); }, body);
@@ -432,6 +458,7 @@ void registerRoutes() {
   server.on("/api/ac", handleAc);
   server.on("/api/state", handleState);
   server.on("/api/hb", handleHb);
+  server.on("/api/net", handleNet);
   server.on("/api/ir", handleIr);
   server.on("/api/led", handleLed);
   server.on("/gate", handleGateRedirect);
@@ -447,13 +474,16 @@ void setup() {
   irrecv.enableIRIn();
   core.setLogger(logLine);
   core.setRootHandler([]() { core.sendPage(kPageIndex); });
+#ifdef CLOUD_DNS1
+  wifi.setDns(CLOUD_DNS1, CLOUD_DNS2);
+#endif
   core.begin();
 
   registerRoutes();
   core.start();
 
 #if CLOUD_ENABLED
-  cloud.configure(CLOUD_HOST, CLOUD_PORT, "/acws", "ac", CLOUD_TOKEN);
+  cloud.configure(CLOUD_HOST, CLOUD_PORT, "/remote/acws", "ac", CLOUD_TOKEN, CLOUD_IP);
   cloud.setStateProvider([]() { return stateJson(true); });
   cloud.setCommandHandler(onCloudCommand);
   cloud.setLogger(logLine);

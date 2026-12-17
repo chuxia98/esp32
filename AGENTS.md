@@ -18,9 +18,12 @@ esp32/
 ├── libraries/
 │   ├── NodeWifi/        # 配网：STA/AP、/scan、/save、mDNS、重连
 │   ├── NodeCore/        # 设备外壳：WebServer、根页面、BOOT 长按、状态灯、JSON/页面响应
+│   ├── NodeCloud/       # 云端：wss 连接、心跳、重连、状态上报、命令分发
 │   └── RfGate/          # 门禁：RMT 学习/回放、继电器、NVS、/gate 页面
 ├── web/                 # 页面唯一真源（index/debug/setup/gate）
+├── cloud/               # 云端中继 relay.py、systemd 单元、Caddy 片段
 ├── tools/build_pages.py # 把 web/ 嵌入固件或库
+├── tools/deploy_cloud.sh # 部署云端中继
 ├── serve.py             # Mac 端：页面 + 双设备 /api 代理 + 日志
 └── 实现与使用.md         # 主要文档，改架构时同步更新
 ```

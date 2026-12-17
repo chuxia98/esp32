@@ -4,11 +4,18 @@
 #include <mbedtls/base64.h>
 
 // 取 JSON 字符串字段：只处理转义引号/反斜杠/换行，够用即可
+// 允许冒号后带空格（python json.dumps 默认输出 "t": "cmd"）
 static String jsonStr(const String& src, const char* key) {
-  String pat = String("\"") + key + "\":\"";
+  String pat = String("\"") + key + "\"";
   int i = src.indexOf(pat);
   if (i < 0) return "";
   i += pat.length();
+  while (i < (int)src.length() && src[i] != ':') i++;
+  if (i >= (int)src.length()) return "";
+  i++;
+  while (i < (int)src.length() && (src[i] == ' ' || src[i] == '\t')) i++;
+  if (i >= (int)src.length() || src[i] != '"') return "";
+  i++;
   String out;
   while (i < (int)src.length()) {
     char c = src[i++];
@@ -28,8 +35,10 @@ static String jsonStr(const String& src, const char* key) {
 }
 
 void NodeCloud::configure(const char* host, uint16_t port, const char* path,
-                          const char* device, const char* token) {
+                          const char* device, const char* token,
+                          const char* ip) {
   host_ = host ? host : "";
+  ip_ = ip ? ip : "";
   port_ = port;
   path_ = path ? path : "/";
   device_ = device ? device : "";
@@ -51,10 +60,23 @@ void NodeCloud::begin() {
 
 bool NodeCloud::connect() {
   client_.stop();
-  client_.setInsecure();  // 不校验证书链，省 Flash；链路有 token 保护
 
-  if (!client_.connect(host_.c_str(), port_, 8000)) {
-    log("云端连接失败 " + host_);
+  bool ok;
+  if (ip_.length()) {
+    IPAddress addr;
+    if (!addr.fromString(ip_)) {
+      log("云端 IP 无效 " + ip_);
+      return false;
+    }
+    ok = client_.connect(addr, port_, 8000);
+  } else {
+    ok = client_.connect(host_.c_str(), port_, 8000);
+  }
+
+  if (!ok) {
+    char err[128] = {0};
+    int code = client_.lastError(err, sizeof(err));
+    log("云端连接失败 " + host_ + " (" + String(code) + ") " + String(err));
     return false;
   }
 
@@ -68,7 +90,14 @@ bool NodeCloud::connect() {
   }
   key[keyLen] = 0;
 
-  String req = "GET " + path_ + " HTTP/1.1\r\n";
+  // 中继从查询参数取设备名，例如 /remote/acws?device=ac
+  String reqPath = path_;
+  if (device_.length()) {
+    reqPath += (reqPath.indexOf('?') >= 0) ? "&" : "?";
+    reqPath += "device=" + device_;
+  }
+
+  String req = "GET " + reqPath + " HTTP/1.1\r\n";
   req += "Host: " + host_ + "\r\n";
   req += "Upgrade: websocket\r\n";
   req += "Connection: Upgrade\r\n";
@@ -77,20 +106,18 @@ bool NodeCloud::connect() {
   req += "X-Device-Token: " + token_ + "\r\n";
   req += "X-Device-Name: " + device_ + "\r\n";
   req += "User-Agent: esp32-nodecloud\r\n\r\n";
-  client_.print(req);
-  client_.flush();
+  client_.write((const uint8_t*)req.c_str(), req.length());
 
   uint32_t start = millis();
   String status;
   while (millis() - start < 8000) {
     if (client_.available()) {
-      status = client_.readStringUntil('\n');
-      break;
+      status = readLine(1500);
+      if (status.length()) break;
     }
     if (!client_.connected()) break;
     delay(10);
   }
-  status.trim();
   if (!status.startsWith("HTTP/1.1 101")) {
     log("WS 握手失败: " + status);
     client_.stop();
@@ -103,15 +130,33 @@ bool NodeCloud::connect() {
       delay(5);
       continue;
     }
-    String line = client_.readStringUntil('\n');
-    line.trim();
+    String line = readLine(2000);
     if (line.isEmpty()) break;
   }
 
-  client_.setTimeout(3000);
   connected_ = true;
   log("已连接云端 " + host_);
   return true;
+}
+
+String NodeCloud::readLine(uint32_t timeoutMs) {
+  String line;
+  uint32_t start = millis();
+  while (millis() - start < timeoutMs) {
+    if (!client_.available()) {
+      if (!client_.connected()) break;
+      delay(1);
+      continue;
+    }
+    uint8_t c = 0;
+    if (client_.read(&c, 1) == 1) {
+      line += (char)c;
+      if (c == '\n') break;
+      start = millis();  // 收到数据后重新计时
+    }
+  }
+  line.trim();
+  return line;
 }
 
 void NodeCloud::disconnect() {

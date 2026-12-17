@@ -1,10 +1,10 @@
 // NodeCloud · ESP32 云端 WebSocket 客户端
 // 板子主动连 wss://<host><path>，云端下发命令，板子回 ack 并上报状态
-// 只依赖 arduino-esp32 自带的 WiFiClientSecure / mbedtls，不引入第三方库
+// TLS 由 NodeTls（raw mbedtls，不发 SNI）负责，不引入第三方库
 #pragma once
 
 #include <Arduino.h>
-#include <WiFiClientSecure.h>
+#include "NodeTls.h"
 #include <functional>
 
 class NodeCloud {
@@ -14,7 +14,8 @@ class NodeCloud {
   using StateProvider = std::function<String()>;
 
   void configure(const char* host, uint16_t port, const char* path,
-                 const char* device, const char* token);
+                 const char* device, const char* token,
+                 const char* ip = nullptr);
   void setStateProvider(StateProvider provider) { stateProvider_ = provider; }
   void setCommandHandler(CommandHandler handler) { handler_ = handler; }
   void setLogger(std::function<void(const String&)> logger) { logger_ = logger; }
@@ -38,15 +39,17 @@ class NodeCloud {
   bool sendFrame(uint8_t opcode, const uint8_t* data, size_t len);
   bool sendText(const String& text);
   void handleText(const String& text);
+  String readLine(uint32_t timeoutMs);
   void log(const String& msg);
 
   String host_;
+  String ip_;
   String path_;
   String device_;
   String token_;
   uint16_t port_ = 443;
 
-  WiFiClientSecure client_;
+  NodeTls client_;
   bool enabled_ = false;
   bool connected_ = false;
   uint32_t lastTry_ = 0;

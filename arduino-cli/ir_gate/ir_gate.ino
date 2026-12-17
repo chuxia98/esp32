@@ -46,7 +46,7 @@ void setup() {
   core.start();
 
 #if CLOUD_ENABLED
-  cloud.configure(CLOUD_HOST, CLOUD_PORT, "/acws", "gate", CLOUD_TOKEN);
+  cloud.configure(CLOUD_HOST, CLOUD_PORT, "/remote/acws", "gate", CLOUD_TOKEN);
   cloud.setStateProvider([]() { return gate.stateJson(); });
   cloud.setCommandHandler(onCloudCommand);
   cloud.setLogger([](const String& msg) { Serial.println("[云端] " + msg); });

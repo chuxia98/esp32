@@ -111,6 +111,7 @@ const char kRfGatePage[] PROGMEM = R"PAGERAW(<!DOCTYPE html>
 <div class="toast" id="toast"></div>
 <script>
 const $ = id => document.getElementById(id);
+const API = location.pathname.startsWith('/remote/') ? '/remote/api' : '/api';
 let st = null;
 let busy = false;
 
@@ -174,7 +175,7 @@ async function act(q){
   if (busy) return;
   busy = true;
   try{
-    const r = await fetch('/api/gate?' + q);
+    const r = await fetch(API + '/gate?' + q);
     const j = await r.json();
     if (j.ok){ st = j; paint(); }
     else toast(errMap[j.error] || j.error || '操作失败');
@@ -191,7 +192,7 @@ function savePulse(){
 
 async function poll(){
   try{
-    const j = await (await fetch('/api/gate')).json();
+    const j = await (await fetch(API + '/gate')).json();
     if (j && j.ok !== false){ st = j; paint(); }
   }catch(e){}
 }
@@ -207,8 +208,8 @@ document.addEventListener('visibilitychange', () => {
     timer = setInterval(poll, 2000);
   }
 });
-// 云端页面走 /ac/，设备本地仍回 http://ir.local/
-if (location.protocol === 'https:') $('backAc').href = '/ac/';
+// 云端页面走 /remote/ac/，设备本地仍回 http://ir.local/
+if (location.protocol === 'https:') $('backAc').href = '/remote/ac/';
 </script>
 </body>
 </html>

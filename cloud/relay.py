@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # 云端中继：设备 wss + 外网 HTTP API
-# 设备连 /acws，网页请求 /api/*，Caddy 负责 HTTPS 和口令
+# 设备连 /remote/acws，网页请求 /remote/api/*，Caddy 负责 HTTPS 和口令
 # 只监听 127.0.0.1:18080，由 Caddy 反向代理
 
 import asyncio
@@ -16,9 +16,12 @@ from aiohttp import WSMsgType, web
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(BASE, "web")
+if not os.path.isdir(WEB):  # 仓库内直接运行时用源页面
+    WEB = os.path.abspath(os.path.join(BASE, "..", "web"))
 TOKEN_SHA256 = os.environ.get("RELAY_TOKEN_SHA256", "").lower()
 PORT = int(os.environ.get("RELAY_PORT", "18080"))
 OFFLINE_AFTER = 90  # 秒，超过视为离线
+COMMAND_TIMEOUT = float(os.environ.get("RELAY_COMMAND_TIMEOUT", "8"))  # 秒
 
 DEVICES = {"ac": None, "gate": None}
 STATE = {"ac": None, "gate": None}
@@ -82,11 +85,13 @@ async def acws(request):
     return ws
 
 
-async def send_command(dev, ep, query, timeout=8.0):
+async def send_command(dev, ep, query, timeout=None):
     label = "空调板" if dev == "ac" else "门禁板"
     if not online(dev):
         return 502, {"ok": False, "error": label + "离线"}
 
+    if timeout is None:
+        timeout = COMMAND_TIMEOUT
     cid = uuid.uuid4().hex
     fut = asyncio.get_running_loop().create_future()
     PENDING[cid] = fut
@@ -140,11 +145,24 @@ async def page_gate(request):
 
 
 async def ac_redirect(request):
-    raise web.HTTPFound("/ac/")
+    raise web.HTTPFound("/remote/ac/")
 
 
 async def health(request):
     return json_resp(200, {"ok": True, "ac": online("ac"), "gate": online("gate")})
+
+
+def create_app():
+    app = web.Application(client_max_size=64 * 1024)
+    app.router.add_get("/remote/acws", acws)
+    app.router.add_get("/remote", ac_redirect)
+    app.router.add_get("/remote/", ac_redirect)
+    app.router.add_get("/remote/ac", ac_redirect)
+    app.router.add_get("/remote/ac/", page_index)
+    app.router.add_get("/remote/gate", page_gate)
+    app.router.add_route("*", "/remote/api/{tail:.*}", api)
+    app.router.add_get("/health", health)
+    return app
 
 
 def main():
@@ -153,14 +171,7 @@ def main():
 
     logging.basicConfig(level=logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")
-    app = web.Application(client_max_size=64 * 1024)
-    app.router.add_get("/acws", acws)
-    app.router.add_get("/ac", ac_redirect)
-    app.router.add_get("/ac/", page_index)
-    app.router.add_get("/gate", page_gate)
-    app.router.add_route("*", "/api/{tail:.*}", api)
-    app.router.add_get("/health", health)
-    web.run_app(app, host="127.0.0.1", port=PORT, print=None)
+    web.run_app(create_app(), host="127.0.0.1", port=PORT, print=None)
 
 
 if __name__ == "__main__":

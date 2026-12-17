@@ -3,6 +3,7 @@
 
 #include <Preferences.h>
 #include <ESPmDNS.h>
+#include <esp_netif.h>
 
 static String jsonEsc(const String& in) {
   String o;
@@ -27,6 +28,28 @@ NodeWifi::NodeWifi(const char* apSsid, const char* hostname)
 
 void NodeWifi::setLogger(std::function<void(const String&)> logger) {
   logger_ = logger;
+}
+
+void NodeWifi::setDns(IPAddress dns1, IPAddress dns2) {
+  dns1_ = dns1;
+  dns2_ = dns2;
+  hasDns_ = ((uint32_t)dns1_) != 0;
+}
+
+void NodeWifi::applyDns() {
+  if (!hasDns_) return;
+  esp_netif_t* netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+  if (!netif) return;
+
+  esp_netif_dns_info_t info = {};
+  info.ip.type = ESP_IPADDR_TYPE_V4;
+  info.ip.u_addr.ip4.addr = (uint32_t)dns1_;
+  esp_netif_set_dns_info(netif, ESP_NETIF_DNS_MAIN, &info);
+  if (((uint32_t)dns2_) != 0) {
+    info.ip.u_addr.ip4.addr = (uint32_t)dns2_;
+    esp_netif_set_dns_info(netif, ESP_NETIF_DNS_BACKUP, &info);
+  }
+  lastDns_ = millis();
 }
 
 void NodeWifi::log(const String& msg) {
@@ -91,6 +114,7 @@ void NodeWifi::startSta() {
   apMode_ = false;
   Serial.printf("Wi-Fi 已连接，IP: %s\n", WiFi.localIP().toString().c_str());
   log("Wi-Fi 已连接 " + WiFi.localIP().toString());
+  applyDns();
   if (MDNS.begin(hostname_)) {
     Serial.printf("mDNS: http://%s.local\n", hostname_);
   }
@@ -115,6 +139,8 @@ void NodeWifi::loop() {
     lastCheck_ = millis();
     if (WiFi.status() == WL_CONNECTED) {
       downSince_ = 0;
+      // DHCP 续约可能覆盖 DNS，定期重新写入
+      if (hasDns_ && millis() - lastDns_ > 10000) applyDns();
     } else if (downSince_ == 0) {
       downSince_ = millis();
       Serial.println("Wi-Fi 断开，重连中…");
