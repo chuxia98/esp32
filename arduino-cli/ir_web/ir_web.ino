@@ -8,13 +8,18 @@
 #include <Preferences.h>
 #include <IRremoteESP8266.h>
 #include <IRsend.h>
+#include <IRrecv.h>
 #include <IRac.h>
 #include <IRutils.h>
 #include "secrets.h"
 #include "pages.h"
 #include "NodeCore.h"
+#include <NodeCloud.h>
 
 const uint16_t kIrLedPin = 4;
+const uint16_t kRecvPin = 5;  // 红外接收头 OUT，自测/学习用
+const uint16_t kCaptureBufferSize = 1024;
+const uint8_t kTimeout = 50;  // ms
 const uint8_t kLedPin = 2;    // 板载 LED
 const uint8_t kBootPin = 0;   // BOOT 键，长按 5 秒清除配网
 const char* kApSsid = "IR-Setup";
@@ -22,10 +27,14 @@ const char* kHostname = "ir";
 const char* kGateHost = "gate.local";  // 门禁独立设备
 
 IRac ac(kIrLedPin);
+IRrecv irrecv(kRecvPin, kCaptureBufferSize, kTimeout);
 Preferences prefs;
+decode_results gLastIr;
+bool gHasIr = false;
 NodeCore core(kApSsid, kHostname, kLedPin, kBootPin);
 WebServer& server = core.server();
 NodeWifi& wifi = core.wifi();
+NodeCloud cloud;
 
 // 当前状态：TCL112AC 每次发送完整状态帧
 decode_type_t gProtocol = decode_type_t::TCL112AC;
@@ -202,35 +211,42 @@ void handleState() {
   core.sendJson(200, s);
 }
 
-void handleHb() {
-  bool on = (server.arg("on") == "1");
+int runHb(const std::function<String(const char*)>& arg, String& out) {
+  bool on = (arg("on") == "1");
   core.setHeartbeat(on);
-  String j = "{\"ok\":true,\"heartbeat\":";
-  j += on ? "true" : "false";
-  j += "}";
-  core.sendJson(200, j);
+  out = "{\"ok\":true,\"heartbeat\":";
+  out += on ? "true" : "false";
+  out += "}";
   logLine(String("心跳灯 ") + (on ? "开启" : "关闭"));
+  return 200;
 }
 
-void handleAc() {
-  String a = server.arg("a");
+void handleHb() {
+  String body;
+  int code = runHb([&](const char* k) { return server.arg(k); }, body);
+  core.sendJson(code, body);
+}
+
+// 本地 HTTP 和云端命令共用同一套动作逻辑
+int runAc(const std::function<String(const char*)>& arg, String& out) {
+  String a = arg("a");
   if (a.isEmpty()) {
-    core.sendJson(400, stateJson(false, "缺少动作参数"));
-    return;
+    out = stateJson(false, "缺少动作参数");
+    return 400;
   }
 
   // 协议默认 TCL112AC；/debug 页可临时指定其他协议
   decode_type_t proto = gProtocol;
-  String p = server.arg("p");
+  String p = arg("p");
   if (!p.isEmpty()) {
     decode_type_t t = strToDecodeType(p.c_str());
     if (t == decode_type_t::UNKNOWN) {
-      core.sendJson(400, stateJson(false, "未知协议"));
-      return;
+      out = stateJson(false, "未知协议");
+      return 400;
     }
     if (!IRac::isProtocolSupported(t)) {
-      core.sendJson(400, stateJson(false, "该协议不支持发送"));
-      return;
+      out = stateJson(false, "该协议不支持发送");
+      return 400;
     }
     proto = t;
   }
@@ -253,7 +269,7 @@ void handleAc() {
     if (gDegrees > 16) gDegrees--;
     gPower = true;
   } else if (a == "temp") {
-    int t = server.arg("t").toInt();
+    int t = arg("t").toInt();
     if (t >= 16 && t <= 30) gDegrees = t;
     gPower = true;
   } else if (a == "cool") {
@@ -269,15 +285,15 @@ void handleAc() {
     gMode = stdAc::opmode_t::kFan;
     gPower = true;
   } else if (a == "fan_speed") {
-    gFan = fanFromName(server.arg("f"));
+    gFan = fanFromName(arg("f"));
   } else if (a == "swing") {
-    gSwing = (server.arg("s") == "1");
+    gSwing = (arg("s") == "1");
   } else {
-    core.sendJson(400, stateJson(false, "未知动作"));
-    return;
+    out = stateJson(false, "未知动作");
+    return 400;
   }
 
-  int rep = server.arg("r").toInt();
+  int rep = arg("r").toInt();
   if (rep < 1) rep = 1;
   if (rep > 3) rep = 3;
   for (int i = 0; i < rep; i++) {
@@ -291,7 +307,124 @@ void handleAc() {
            typeToString(gProtocol).c_str(), a.c_str(), gPower, gDegrees,
            modeName(gMode), fanName(gFan), gSwing, rep);
   logLine(buf);
-  core.sendJson(200, stateJson(true));
+  out = stateJson(true);
+  return 200;
+}
+
+void handleAc() {
+  String body;
+  int code = runAc([&](const char* k) { return server.arg(k); }, body);
+  core.sendJson(code, body);
+}
+
+// 云端下发：{"id":"..","ep":"ac|hb","q":"a=power"}
+String onCloudCommand(const String& ep, const String& q, int& code) {
+  auto arg = [&](const char* k) { return NodeCloud::arg(q, k); };
+  String body;
+  if (ep == "ac") {
+    code = runAc(arg, body);
+  } else if (ep == "hb") {
+    code = runHb(arg, body);
+  } else {
+    code = 404;
+    body = stateJson(false, "云端接口不存在");
+  }
+  return body;
+}
+
+// 轮询接收头，收到一帧就记下来
+bool pollIr() {
+  if (!irrecv.decode(&gLastIr)) return false;
+  gHasIr = true;
+  char buf[96];
+  snprintf(buf, sizeof(buf), "收到 %s 0x%llX %dbit",
+           typeToString(gLastIr.decode_type).c_str(),
+           (unsigned long long)gLastIr.value, gLastIr.bits);
+  logLine(buf);
+  irrecv.resume();
+  return true;
+}
+
+// /api/ir?wait=3000 最多等 3 秒；?clear=1 读完清掉标记
+void handleIr() {
+  // ?pin=1 只读接收脚实时电平，用于不接万用表时排查接线
+  if (server.arg("pin") == "1") {
+    String j = "{\"ok\":true,\"pin\":";
+    j += String(kRecvPin);
+    j += ",\"level\":";
+    j += digitalRead(kRecvPin) ? "\"HIGH\"" : "\"LOW\"";
+    j += "}";
+    core.sendJson(200, j);
+    return;
+  }
+
+  // ?raw=1 输出最近一帧的原始时序（微秒），前 64 段
+  if (server.arg("raw") == "1") {
+    String j = "{\"ok\":true,\"rawlen\":";
+    j += String(gLastIr.rawlen);
+    j += ",\"overflow\":";
+    j += gLastIr.overflow ? "true" : "false";
+    j += ",\"raw\":[";
+    int n = gLastIr.rawlen;
+    if (n > 64) n = 64;
+    for (int i = 1; i < n; i++) {
+      if (i > 1) j += ",";
+      j += String((uint32_t)gLastIr.rawbuf[i] * 50);
+    }
+    j += "]}";
+    core.sendJson(200, j);
+    return;
+  }
+
+  uint32_t wait = server.arg("wait").toInt();
+  if (wait > 8000) wait = 8000;
+  uint32_t t0 = millis();
+  while (wait && !gHasIr && millis() - t0 < wait) {
+    pollIr();
+    delay(2);
+  }
+
+  String j = "{\"ok\":true,\"received\":";
+  if (!gHasIr) {
+    j += "false,\"hint\":\"没有收到红外帧：检查接收头接线、LED 是否对准接收头、U 口是否在发射\"}";
+  } else {
+    char hex[24];
+    snprintf(hex, sizeof(hex), "0x%llX", (unsigned long long)gLastIr.value);
+    j += "true,\"protocol\":\"";
+    j += typeToString(gLastIr.decode_type);
+    j += "\",\"value\":\"";
+    j += hex;
+    j += "\",\"bits\":";
+    j += String(gLastIr.bits);
+    j += "}";
+  }
+  core.sendJson(200, j);
+  if (server.arg("clear") == "1") gHasIr = false;
+}
+
+// /api/led?beacon=毫秒  持续输出 38kHz 载波，用来确认发射电路是不是真的在发光
+void handleLed() {
+  uint32_t ms = server.arg("beacon").toInt();
+  if (ms > 8000) ms = 8000;
+  IRsend tx(kIrLedPin);
+  tx.begin();
+  tx.enableIROut(38, 50);
+  uint32_t t0 = millis();
+  int total = 0, low = 0;
+  while (millis() - t0 < ms) {
+    tx.mark(20000);
+    total++;
+    if (digitalRead(kRecvPin) == LOW) low++;
+  }
+  tx.space(0);
+  String j = "{\"ok\":true,\"beacon_ms\":";
+  j += String(ms);
+  j += ",\"samples\":";
+  j += String(total);
+  j += ",\"low_samples\":";
+  j += String(low);
+  j += "}";
+  core.sendJson(200, j);
 }
 
 void registerRoutes() {
@@ -299,6 +432,8 @@ void registerRoutes() {
   server.on("/api/ac", handleAc);
   server.on("/api/state", handleState);
   server.on("/api/hb", handleHb);
+  server.on("/api/ir", handleIr);
+  server.on("/api/led", handleLed);
   server.on("/gate", handleGateRedirect);
 }
 
@@ -309,17 +444,29 @@ void setup() {
   Serial.println("=== ESP32 空调控制 · TCL112AC ===");
 
   loadAcState();
+  irrecv.enableIRIn();
   core.setLogger(logLine);
   core.setRootHandler([]() { core.sendPage(kPageIndex); });
   core.begin();
 
   registerRoutes();
   core.start();
+
+#if CLOUD_ENABLED
+  cloud.configure(CLOUD_HOST, CLOUD_PORT, "/acws", "ac", CLOUD_TOKEN);
+  cloud.setStateProvider([]() { return stateJson(true); });
+  cloud.setCommandHandler(onCloudCommand);
+  cloud.setLogger(logLine);
+  cloud.begin();
+#endif
+
   Serial.println("网页服务已启动");
 }
 
 void loop() {
   core.loop();
+  pollIr();
+  cloud.loop(!wifi.isApMode() && WiFi.status() == WL_CONNECTED);
 
   if (!wifi.isApMode()) {
     // 日志推送到 Mac（可选）

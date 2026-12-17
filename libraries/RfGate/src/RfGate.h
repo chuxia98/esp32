@@ -28,6 +28,10 @@ class RfGate {
 
   String stateJson();
 
+  // 本地 HTTP 与云端命令共用的动作入口；code 返回状态码，返回 JSON 响应体
+  String executeAction(const String& action, const String& modeArg, int pulseArg,
+                       int& code);
+
  private:
   static const uint16_t kMaxEdges = 512;
   static const uint16_t kMinEdges = 16;
@@ -54,7 +58,6 @@ class RfGate {
 
   void handleApi();
   void sendJson(int code, const String& body);
-  void sendError(int code, const String& msg);
   void setLast(const String& msg);
 
   uint8_t rxPin_;

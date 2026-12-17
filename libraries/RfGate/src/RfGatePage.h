@@ -104,7 +104,7 @@ const char kRfGatePage[] PROGMEM = R"PAGERAW(<!DOCTYPE html>
   </div>
 
   <div class="foot">
-    <a href="http://ir.local/">← 空调控制</a>
+    <a href="http://ir.local/" id="backAc">← 空调控制</a>
     <button onclick="act('a=clear')" style="background:none;color:#f87171;font-size:11px;padding:0">清除遥控码</button>
   </div>
 </div>
@@ -207,6 +207,8 @@ document.addEventListener('visibilitychange', () => {
     timer = setInterval(poll, 2000);
   }
 });
+// 云端页面走 /ac/，设备本地仍回 http://ir.local/
+if (location.protocol === 'https:') $('backAc').href = '/ac/';
 </script>
 </body>
 </html>

@@ -311,27 +311,20 @@ void RfGate::sendJson(int code, const String& body) {
   server_->send(code, "application/json; charset=utf-8", body);
 }
 
-void RfGate::sendError(int code, const String& msg) {
-  sendJson(code, "{\"ok\":false,\"error\":\"" + jsonEsc(msg) + "\"}");
-}
-
-void RfGate::handleApi() {
-  String a = server_->arg("a");
-
-  if (a.isEmpty() || a == "state") {
-    sendJson(200, stateJson());
-    return;
-  }
+String RfGate::executeAction(const String& a, const String& modeArg, int pulseArg,
+                             int& code) {
+  code = 200;
+  if (a.isEmpty() || a == "state") return stateJson();
 
   if (a == "open") {
     if (!openGate()) {
-      sendError(400, last_);
-      return;
+      code = 400;
+      return "{\"ok\":false,\"error\":\"" + jsonEsc(last_) + "\"}";
     }
   } else if (a == "learn") {
     if (!rfReady_) {
-      sendError(503, "rf not ready");
-      return;
+      code = 503;
+      return "{\"ok\":false,\"error\":\"rf not ready\"}";
     }
     learning_ = true;
     learnStart_ = millis();
@@ -352,18 +345,18 @@ void RfGate::handleApi() {
     setLast("cleared");
   } else if (a == "mode") {
     uint8_t m = 0;
-    if (!modeFromName(server_->arg("m"), m)) {
-      sendError(400, "unknown mode");
-      return;
+    if (!modeFromName(modeArg, m)) {
+      code = 400;
+      return "{\"ok\":false,\"error\":\"unknown mode\"}";
     }
     mode_ = m;
     saveConfig();
     setLast(String("mode ") + modeName(mode_));
   } else if (a == "pulse") {
-    int ms = server_->arg("ms").toInt();
+    int ms = pulseArg;
     if (ms < 100 || ms > 5000) {
-      sendError(400, "pulse 100-5000");
-      return;
+      code = 400;
+      return "{\"ok\":false,\"error\":\"pulse 100-5000\"}";
     }
     pulseMs_ = (uint16_t)ms;
     saveConfig();
@@ -373,16 +366,23 @@ void RfGate::handleApi() {
     setLast("relay test");
   } else if (a == "rf") {
     if (!replayFrame()) {
-      sendError(400, last_);
-      return;
+      code = 400;
+      return "{\"ok\":false,\"error\":\"" + jsonEsc(last_) + "\"}";
     }
     setLast("replay ok");
   } else {
-    sendError(400, "unknown action");
-    return;
+    code = 400;
+    return "{\"ok\":false,\"error\":\"unknown action\"}";
   }
 
-  sendJson(200, stateJson());
+  return stateJson();
+}
+
+void RfGate::handleApi() {
+  int code = 200;
+  String body = executeAction(server_->arg("a"), server_->arg("m"),
+                              server_->arg("ms").toInt(), code);
+  sendJson(code, body);
 }
 
 // ---- 对外接口 ----

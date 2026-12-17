@@ -85,7 +85,7 @@ const char kPageIndex[] PROGMEM = R"PAGERAW(<!DOCTYPE html>
 
   <div class="foot">
     <span id="net">—</span>
-    <span><a href="/gate">门禁</a> · <a href="/debug">协议测试</a></span>
+    <span><a href="/gate">门禁</a> · <a href="/debug" id="dbg">协议测试</a></span>
   </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -148,6 +148,8 @@ document.addEventListener('visibilitychange', () => {
     timer = setInterval(poll, 3000);
   }
 });
+// 云端页面没有 /debug，只在设备本地显示
+if (location.protocol === 'https:') $('dbg').style.display = 'none';
 </script>
 </body>
 </html>

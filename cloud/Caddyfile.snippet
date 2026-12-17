@@ -1,0 +1,16 @@
+# 追加到 <your-domain> 的站点块内（Caddy 2.8+）
+# 口令哈希用 `sudo caddy hash-password --plaintext '<密码>'` 生成
+# /acws 只给设备用，靠 X-Device-Token 校验，不套 basic_auth
+
+	handle /acws {
+		reverse_proxy 127.0.0.1:18080
+	}
+
+	@esp32 path /ac /ac/* /gate /api/*
+	basic_auth @esp32 {
+		admin __HASH__
+	}
+
+	handle @esp32 {
+		reverse_proxy 127.0.0.1:18080
+	}
