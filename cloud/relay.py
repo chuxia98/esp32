@@ -115,12 +115,25 @@ async def api(request):
     query = request.query_string
 
     if tail == "state":
+        if request.method != "GET":
+            return json_resp(405, {"ok": False, "error": "状态查询只支持 GET"})
         if not online("ac"):
             return json_resp(502, {"ok": False, "error": "空调板离线"})
         st = STATE.get("ac")
         if st is None:
             return json_resp(502, {"ok": False, "error": "空调状态未同步"})
         return json_resp(200, st)
+
+    # 控制接口：GET 只允许空查询（门禁页轮询状态）；动作必须 POST + 自定义头，
+    # 自定义头会让浏览器跨域请求先发 preflight，从而挡掉 CSRF
+    if request.method == "GET":
+        if query:
+            return json_resp(405, {"ok": False, "error": "控制接口请用 POST"})
+    elif request.method == "POST":
+        if request.headers.get("X-Requested-With") != "fetch":
+            return json_resp(403, {"ok": False, "error": "缺少 CSRF 头"})
+    else:
+        return json_resp(405, {"ok": False, "error": "method not allowed"})
 
     if tail == "ac":
         code, body = await send_command("ac", "ac", query)

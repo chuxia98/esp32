@@ -112,6 +112,7 @@ const char kRfGatePage[] PROGMEM = R"PAGERAW(<!DOCTYPE html>
 <script>
 const $ = id => document.getElementById(id);
 const API = location.pathname.startsWith('/remote/') ? '/remote/api' : '/api';
+const REMOTE = location.pathname.startsWith('/remote/');
 let st = null;
 let busy = false;
 
@@ -175,7 +176,10 @@ async function act(q){
   if (busy) return;
   busy = true;
   try{
-    const r = await fetch(API + '/gate?' + q);
+    const url = API + '/gate?' + q;
+    const r = await fetch(url, REMOTE
+      ? {method: 'POST', headers: {'X-Requested-With': 'fetch'}}
+      : undefined);
     const j = await r.json();
     if (j.ok){ st = j; paint(); }
     else toast(errMap[j.error] || j.error || '操作失败');

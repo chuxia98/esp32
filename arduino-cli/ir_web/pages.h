@@ -92,6 +92,7 @@ const char kPageIndex[] PROGMEM = R"PAGERAW(<!DOCTYPE html>
 <script>
 const $ = id => document.getElementById(id);
 const API = location.pathname.startsWith('/remote/') ? '/remote/api' : '/api';
+const REMOTE = location.pathname.startsWith('/remote/');
 let st = {power:false, degrees:24, mode:'cool', fan:'auto', swing:false};
 let busy = false;
 
@@ -121,7 +122,11 @@ async function act(q){
   if (busy) return;
   busy = true;
   try{
-    const r = await fetch(API + '/ac?p=TCL112AC&' + q);
+    const url = API + '/ac?p=TCL112AC&' + q;
+    // 云端控制接口要求 POST + 自定义头；局域网设备接口保持 GET
+    const r = await fetch(url, REMOTE
+      ? {method: 'POST', headers: {'X-Requested-With': 'fetch'}}
+      : undefined);
     const j = await r.json();
     if (j.ok){ st = j; paint(); } else { toast(j.error || '操作失败'); }
   }catch(e){

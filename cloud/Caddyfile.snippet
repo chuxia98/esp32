@@ -1,12 +1,13 @@
 # 追加到 <your-domain> 的站点块内（Caddy 2.8+）
 # 口令哈希用 `sudo caddy hash-password --plaintext '<密码>'` 生成
 # /remote/acws 只给设备用，靠 X-Device-Token 校验，不套 basic_auth
+# fail2ban 需要 access log：站点块里用 log { output file /var/log/caddy/access.log }
 
 	handle /remote/acws {
 		reverse_proxy 127.0.0.1:18080
 	}
 
-	@remote path /remote /remote/*
+	@remote path /remote /remote/* /health
 	handle @remote {
 		basic_auth {
 			admin __HASH__

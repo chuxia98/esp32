@@ -14,6 +14,7 @@ import relay  # noqa: E402
 
 TOKEN = "test-token"
 WS_PATH = "/remote/acws"
+CSRF = {"X-Requested-With": "fetch"}
 
 
 class RelayTest(unittest.IsolatedAsyncioTestCase):
@@ -85,7 +86,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
                 )
 
             task = asyncio.create_task(device())
-            resp = await self.client.get("/remote/api/ac?a=power")
+            resp = await self.client.post("/remote/api/ac?a=power", headers=CSRF)
             self.assertEqual(resp.status, 200)
             body = await resp.json()
             self.assertTrue(body["power"])
@@ -97,14 +98,30 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
                 await ws.receive()  # 收到命令但不回 ack
 
             task = asyncio.create_task(swallow())
-            resp = await self.client.get("/remote/api/ac?a=power")
+            resp = await self.client.post("/remote/api/ac?a=power", headers=CSRF)
             self.assertEqual(resp.status, 504)
             await task
 
     async def test_command_offline(self):
-        resp = await self.client.get("/remote/api/ac?a=power")
+        resp = await self.client.post("/remote/api/ac?a=power", headers=CSRF)
         self.assertEqual(resp.status, 502)
         self.assertIn("离线", (await resp.json())["error"])
+
+    async def test_control_get_with_query_rejected(self):
+        resp = await self.client.get("/remote/api/ac?a=power")
+        self.assertEqual(resp.status, 405)
+
+    async def test_control_post_without_csrf_header_rejected(self):
+        resp = await self.client.post("/remote/api/ac?a=power")
+        self.assertEqual(resp.status, 403)
+
+    async def test_state_post_rejected(self):
+        resp = await self.client.post("/remote/api/state", headers=CSRF)
+        self.assertEqual(resp.status, 405)
+
+    async def test_gate_polling_get_allowed(self):
+        resp = await self.client.get("/remote/api/gate")
+        self.assertEqual(resp.status, 502)  # 门禁离线，但 GET 空查询放行
 
     async def test_old_paths_removed(self):
         for path in ("/api/state", "/acws", "/ac/"):

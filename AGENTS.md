@@ -45,7 +45,20 @@ esp32/
 
 改 `web/` 下任意页面后必须重新生成，再编译对应固件。
 
-`arduino-cli/ir_web/secrets.h` 是本机私有配置（日志服务器地址），已被 `.gitignore` 忽略，不要提交。
+`arduino-cli/ir_web/secrets.h`、`arduino-cli/ir_gate/secrets.h` 是本机私有配置（日志服务器、云端地址与 token），已被 `.gitignore` 忽略，不要提交。
+
+## 云端远控
+
+链路：`浏览器 → Caddy:443（basic auth）→ relay.py:127.0.0.1:18080 → wss /remote/acws → 设备`。
+
+- 设备只出站，`NodeCloud` 负责握手、25 秒 ping、指数退避重连、30 秒状态上报、命令分发。
+- TLS 用自写的 `NodeTls`（raw mbedtls）：**不发 SNI、不校验证书**，安全依赖 `X-Device-Token`。
+- 设备凭证只在两块板的 `secrets.h`；服务端只存 SHA-256（`/etc/esp32-relay.env`）。
+- 部分网络会按域名 SNI 重置 TLS：设备端用 `CLOUD_IP` 直连 + `CLOUD_DNS1/2` 覆盖被污染 DNS；Caddy 用全局 `default_sni` + 仅设备的站点承接。
+- 部署必须显式传服务器：`HOST=ubuntu@<your-server-ip> ./tools/deploy_cloud.sh`。
+- 控制接口只收 `POST` + `X-Requested-With: fetch`；`GET` 仅空查询（门禁页轮询），用于防 CSRF。
+- `/health` 也在 basic auth 之后；Caddy 401 日志由 fail2ban `caddy-auth` jail 限速封禁。
+- 详见 `实现与使用.md` 第 10 节。
 
 ## 构建与验证
 
@@ -56,11 +69,15 @@ esp32/
 python3 tools/build_pages.py
 
 # 编译两套固件（提交前都要过）
-arduino-cli compile --fqbn esp32:esp32:esp32 --libraries libraries arduino-cli/ir_web
+# 空调板是 ESP32-S3，必须带 CDCOnBoot=cdc
+arduino-cli compile --fqbn esp32:esp32:esp32s3:CDCOnBoot=cdc --libraries libraries arduino-cli/ir_web
 arduino-cli compile --fqbn esp32:esp32:esp32 --libraries libraries arduino-cli/ir_gate
 
 # Python 脚本语法检查
-python3 -m py_compile serve.py tools/build_pages.py
+python3 -m py_compile serve.py tools/build_pages.py cloud/relay.py
+
+# relay UT（需要 aiohttp；Mac 没装时在云端 VM 跑）
+python3 -m unittest tests/test_relay.py
 ```
 
 没有接硬件时，结论要明确写成“仅编译验证”，不要声称实机可用。
@@ -83,10 +100,17 @@ python3 -m py_compile serve.py tools/build_pages.py
 3. 改引脚或配网名了吗？→ 同步 `实现与使用.md` 第 2 节和 `README.md`。
 4. 改 `serve.py` 路由了吗？→ 跑 `py_compile`，确认 `/api/gate` 优先于 `/api/` 匹配。
 5. 提交前 `git status` 确认没有 `secrets.h`、日志、构建产物。
+6. 改 `cloud/` 了吗？→ `py_compile` + 跑 relay UT，并确认部署脚本可用。
+7. 文档/脚本里不要写真实域名、IP、token，统一用 `<your-domain>`、`<your-server-ip>` 占位符。
+8. 推送前扫历史，确认没有敏感信息：`git grep -nE '<真实域名>|<真实IP>' $(git rev-list main HEAD)`。
 
 ## 常见坑
 
 - ESP32 只支持 2.4GHz Wi-Fi。
+- 空调板是 ESP32-S3，编译必须 `esp32:esp32:esp32s3:CDCOnBoot=cdc`；换成普通 `esp32` 目标会烧错固件。
+- `WiFiClientSecure` 传空 hostname 会发送非法空 SNI，被 Caddy/Go TLS 拒绝；设备端统一用 `NodeTls`。
+- 本地网络可能按域名 SNI 重置 TLS，表现为 mbedtls `-80 CONN_RESET`；用 `CLOUD_IP` 直连可绕过。
+- `NodeTls` 不校验证书，token 泄露等于设备可被冒充，不要进日志或提交。
 - 门禁接收模块若为 5V 输出，必须分压到 3.3V 再进 GPIO34。
 - 滚动码遥控器无法简单录制回放。
 - 门禁页在门禁板上打开时，“返回空调”应指向 `http://ir.local/`，不要写相对 `/`。
